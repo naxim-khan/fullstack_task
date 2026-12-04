@@ -1,0 +1,36 @@
+# CLAUDE.md: Mailbox Order Manager
+
+An internal tool for ordering pre-warmed Google and Microsoft mailboxes. Customers create orders and see only their own. Admins see all orders, filter them and retry failures.
+Spec: `Full Stack Engineer Test Task Mailbox Order Manager (...).pdf` in the repo root. Time box: 4 hours, hard cap.
+
+## Stack
+- Next.js App Router with **strict** TypeScript. No `any`, no `@ts-ignore` unless there is a comment saying why.
+- PostgreSQL through Prisma, with migrations and a seed. `docker-compose.yml` runs Postgres. `.env.example` is kept current.
+- zod validates every input at the boundary.
+
+## Architecture (layered)
+- **Route handlers, server actions and components are thin.** They parse input with zod, call a service and map the result or error to a response or UI. They contain no business rules and no direct Prisma calls.
+- **Services** (order service, retry, provisioning) hold the business logic. **Repositories** hold the Prisma access. The **state machine** is a pure module with no I/O.
+- **Provider abstraction** (Strategy): one `MailboxProvider` interface with mocked Google and Microsoft implementations. Each call takes a few seconds and fails about 20% of the time.
+- **Worker** runs as a separate process from the web app.
+- Errors use one shape everywhere: typed domain errors mapped to a consistent JSON error response.
+
+## Invariants: never break these
+1. **Idempotent order creation.** Submitting the same order again (same idempotency key) returns the existing order. It never creates a duplicate. A DB unique constraint enforces this, not only a check before the insert.
+2. **No double processing.** Two workers running at once must never claim the same PENDING order. Claim atomically in the DB (`SELECT … FOR UPDATE SKIP LOCKED`, or a conditional `UPDATE … WHERE status='PENDING'`), then move the order to PROVISIONING in the same transaction.
+3. **State machine is the only way to change status.** `PENDING → PROVISIONING → ACTIVE | FAILED`, and `FAILED → PENDING` (admin retry only). Every other transition is rejected with a domain error.
+4. **Every status change writes an audit entry** (from, to, actor, timestamp, reason) **in the same transaction** as the status update.
+5. **Only FAILED orders can be retried**, and only by an admin.
+6. **Authorization:** a customer can read and create only their own orders. Admin-only actions are checked on the server, never only hidden in the UI.
+7. Mailbox count is an integer from 1 to 50. Provider is `google` or `microsoft`.
+
+## Tests (required)
+- Unit tests for the state machine: every valid transition passes, every invalid one throws, and retry works only from FAILED.
+- An integration test for order creation against a real Postgres: it creates the order and its audit entry, a repeated submission returns the same order, and invalid input is rejected.
+- Add a test when you touch an invariant above. Run tests and typecheck before every commit.
+
+## Workflow
+- **Make small, meaningful commits**, one concern each. Never make one giant commit.
+- **Keep `docs/AI_WORKLOG.md` up to date as you go:** the actual prompts used, the times Claude was wrong and how it was fixed, the manual edits, and the time spent per phase with a running total.
+- `docs/ARCHITECTURE.md` names each pattern, where it lives, why it was chosen and one rejected alternative.
+- Priority if time runs short: order creation and the state machine, then the provider and worker, then the admin list with retry and audit log, then the customer views, then tests. At 4 hours, stop and list what is unfinished.
