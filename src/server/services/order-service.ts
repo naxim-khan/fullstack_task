@@ -4,7 +4,8 @@
  */
 import { Prisma, type Order, type PrismaClient } from "@/generated/prisma/client";
 import type { Actor } from "@/domain/actor";
-import { ForbiddenError, IdempotencyConflictError } from "@/domain/errors";
+import { ForbiddenError, IdempotencyConflictError, NotFoundError } from "@/domain/errors";
+import { assertTransition } from "@/domain/order/order-state-machine";
 import {
   buildMailboxAddresses,
   parseCreateOrderInput,
@@ -16,6 +17,8 @@ import {
   insertAuditEntry,
   insertMailboxes,
   insertOrder,
+  lockOrderById,
+  resetOrderForRetry,
 } from "@/server/repositories/order-repository";
 import { prisma } from "@/server/db";
 
@@ -70,6 +73,36 @@ export async function createOrder(
     if (!winner) throw err;
     return replay(winner, input);
   }
+}
+
+/**
+ * Admin retry: FAILED -> PENDING, audited in the same transaction. The order row is locked, so two
+ * simultaneous retries cannot both succeed. The second sees PENDING and is rejected by the state
+ * machine. ACTIVE mailboxes are kept. Only FAILED ones are queued again.
+ */
+export async function retryOrder(
+  actor: Actor,
+  orderId: string,
+  db: PrismaClient = prisma,
+): Promise<Order> {
+  if (actor.role !== "ADMIN") throw new ForbiddenError("Only admins can retry orders");
+
+  return db.$transaction(async (tx) => {
+    const order = await lockOrderById(tx, orderId);
+    if (!order) throw new NotFoundError("Order not found");
+
+    assertTransition(order.status, "PENDING");
+    const updated = await resetOrderForRetry(tx, orderId);
+    await insertAuditEntry(tx, {
+      orderId,
+      fromStatus: order.status,
+      toStatus: "PENDING",
+      actorUserId: actor.userId,
+      actor: "admin",
+      reason: "Retry requested by admin",
+    });
+    return updated;
+  });
 }
 
 function replay(existing: Order, input: CreateOrderInput): CreateOrderResult {

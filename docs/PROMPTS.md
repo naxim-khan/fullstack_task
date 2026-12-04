@@ -80,3 +80,11 @@ Result: pure `src/domain/order/order-state-machine.ts` (type-only import of Pris
 Result: order creation service (`src/server/services/order-service.ts`) with zod input validation, caller-supplied `Actor`, repository layer, and one transaction for order + mailboxes + first audit entry; P2002 race recovery for idempotency. PostgreSQL integration tests on a separate `_test` DB (24 tests). 46/46 tests, lint and typecheck pass. Mutation checks: 4 service bugs injected, all caught after adding rollback tests. Left unstaged.
 
 ---
+
+## Prompt 10: ~11:23:37 AM PKT
+
+> build the mocked google and microsoft providers and the standalone provisioning worker. claim one pending order atomically and audit the transition in the same transaction. commit the claim before calling the provider. track each mailbox result and preserve successful mailboxes on retry. test two workers competing for one order and verify each mailbox is provisioned once. make success and faiulre deterministic in tests. leave everything unstaged and tell me which files changed and what you verified
+
+Result: provider Strategy (`MailboxProvider`, mocked Google/Microsoft with injectable random/sleep), provisioning service (claim with `FOR UPDATE SKIP LOCKED` + audit in one committed transaction before provider calls, per-mailbox results, guarded finish), admin `retryOrder` that keeps ACTIVE mailboxes, standalone `npm run worker` (`--once`), migration 2 (mailbox attempts/external_id/provisioned_at). 62/62 tests incl. 2 real worker processes; 4 claim/retry mutations caught; lint, typecheck, build pass. Left unstaged.
+
+---

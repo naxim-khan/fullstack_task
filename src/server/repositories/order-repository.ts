@@ -42,3 +42,108 @@ export function insertMailboxes(db: Db, orderId: string, addresses: readonly str
 export function insertAuditEntry(db: Db, entry: NewAuditEntry) {
   return db.auditEntry.create({ data: entry });
 }
+
+// ---------------------------------------------------------------------------------------------
+// Provisioning / worker
+
+/**
+ * Locks the oldest PENDING order for this transaction and returns its id. SKIP LOCKED makes
+ * concurrent workers skip a row another worker is claiming, instead of waiting or taking it twice.
+ */
+export async function lockNextPendingOrderId(tx: Prisma.TransactionClient): Promise<string | null> {
+  const rows = await tx.$queryRaw<{ id: string }[]>`
+    SELECT id FROM "orders"
+    WHERE status = 'PENDING'
+    ORDER BY created_at, id
+    LIMIT 1
+    FOR UPDATE SKIP LOCKED`;
+  return rows[0]?.id ?? null;
+}
+
+/** Locks one order row for this transaction. Concurrent writers to that row wait. */
+export async function lockOrderById(tx: Prisma.TransactionClient, orderId: string) {
+  const rows = await tx.$queryRaw<{ id: string }[]>`
+    SELECT id FROM "orders" WHERE id = ${orderId}::uuid FOR UPDATE`;
+  if (!rows[0]) return null;
+  return tx.order.findUnique({ where: { id: orderId } });
+}
+
+export function markOrderClaimed(tx: Prisma.TransactionClient, orderId: string, workerId: string) {
+  return tx.order.update({
+    where: { id: orderId },
+    data: {
+      status: "PROVISIONING",
+      claimedBy: workerId,
+      claimedAt: new Date(),
+      attempts: { increment: 1 },
+    },
+  });
+}
+
+/** Mailboxes that still need a provider call. ACTIVE ones are never sent again. */
+export function listUnprovisionedMailboxes(db: Db, orderId: string) {
+  return db.mailbox.findMany({
+    where: { orderId, status: { not: "ACTIVE" } },
+    orderBy: { address: "asc" },
+  });
+}
+
+/** Guarded by `status <> ACTIVE`: a mailbox can only become ACTIVE once. Returns rows updated. */
+export async function recordMailboxSuccess(db: Db, mailboxId: string, externalId: string) {
+  const { count } = await db.mailbox.updateMany({
+    where: { id: mailboxId, status: { not: "ACTIVE" } },
+    data: {
+      status: "ACTIVE",
+      externalId,
+      error: null,
+      provisionedAt: new Date(),
+      attempts: { increment: 1 },
+    },
+  });
+  return count;
+}
+
+export async function recordMailboxFailure(db: Db, mailboxId: string, error: string) {
+  const { count } = await db.mailbox.updateMany({
+    where: { id: mailboxId, status: { not: "ACTIVE" } },
+    data: { status: "FAILED", error, attempts: { increment: 1 } },
+  });
+  return count;
+}
+
+export function listFailedMailboxes(db: Db, orderId: string) {
+  return db.mailbox.findMany({
+    where: { orderId, status: "FAILED" },
+    orderBy: { address: "asc" },
+  });
+}
+
+/**
+ * Finishes provisioning. It only updates when this worker still holds the claim
+ * (status PROVISIONING, claimed_by = workerId). Returns rows updated: 0 means the claim was lost.
+ */
+export async function finishProvisioning(
+  tx: Prisma.TransactionClient,
+  orderId: string,
+  workerId: string,
+  to: "ACTIVE" | "FAILED",
+  lastError: string | null,
+) {
+  const { count } = await tx.order.updateMany({
+    where: { id: orderId, status: "PROVISIONING", claimedBy: workerId },
+    data: { status: to, lastError },
+  });
+  return count;
+}
+
+/** Retry: FAILED -> PENDING. Failed mailboxes go back to PENDING; ACTIVE mailboxes are untouched. */
+export async function resetOrderForRetry(tx: Prisma.TransactionClient, orderId: string) {
+  await tx.mailbox.updateMany({
+    where: { orderId, status: "FAILED" },
+    data: { status: "PENDING" },
+  });
+  return tx.order.update({
+    where: { id: orderId },
+    data: { status: "PENDING", claimedBy: null, claimedAt: null },
+  });
+}

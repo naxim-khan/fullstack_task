@@ -76,13 +76,19 @@ model Order {
 }
 
 model Mailbox {
-  id        String        @id @default(uuid()) @db.Uuid
-  orderId   String        @map("order_id") @db.Uuid
-  address   String
-  status    MailboxStatus @default(PENDING)
-  error     String?
-  createdAt DateTime      @default(now()) @map("created_at")
-  updatedAt DateTime      @updatedAt @map("updated_at")
+  id            String        @id @default(uuid()) @db.Uuid
+  orderId       String        @map("order_id") @db.Uuid
+  address       String
+  status        MailboxStatus @default(PENDING)
+  /// Last provider error for this mailbox (cleared on success)
+  error         String?
+  /// Number of provider calls made for this mailbox
+  attempts      Int           @default(0)
+  /// Provider-side id, set once the mailbox is ACTIVE
+  externalId    String?       @map("external_id")
+  provisionedAt DateTime?     @map("provisioned_at")
+  createdAt     DateTime      @default(now()) @map("created_at")
+  updatedAt     DateTime      @updatedAt @map("updated_at")
 
   order Order @relation(fields: [orderId], references: [id], onDelete: Cascade)
 

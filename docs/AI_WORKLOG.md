@@ -36,7 +36,33 @@ _(to be added)_
 6. **First integration tests did not prove the single transaction (Phase 7).** All 22 passed even with the audit insert moved outside the transaction (a mutation check). Nothing in them made a later insert fail, so atomicity was never exercised. Fix: added tests that install a temporary `BEFORE INSERT` trigger on `mailboxes` or `audit_entries` that raises an error, then assert 0 orders, 0 mailboxes and 0 audit rows remain. Moving either insert out of the transaction now fails a test.
 7. **Vitest config imported a TS helper (Phase 7).** Vite warned that the config loads `tests/integration/test-db.ts` as CJS without an extension. Fix: removed the import from the config. Global setup now `provide`s the test DB URL, and a `setupFiles` entry `inject`s it into `process.env.DATABASE_URL` before tests import `src/server/db.ts`.
 
+8. **Lost-update bug in the provisioned count (Phase 8).** Claude wrote `provisioned += await recordMailboxSuccess(...)` inside `Promise.all`. JS reads `provisioned` before the `await`, so parallel mailboxes in a batch overwrote each other. The worker reported `provisioned: 1` for 2 successes. The DB rows were correct; only the returned outcome was wrong. Caught by the deterministic failure test. Fix: await into a local, then add.
+9. **Typecheck failed on a test after the code typechecked (Phase 8).** `createMockProviders(env: NodeJS.ProcessEnv)` rejected plain objects in the unit test, because Next's types make `NODE_ENV` required on `ProcessEnv`. Claude had run typecheck before writing the test, so this only showed up in the final check. Fix: the parameter type is now `Readonly<Record<string, string | undefined>>`.
+
 ## Verification results
+
+### Phase 8 (~11:30 AM PKT): providers, worker, retry
+
+| Check | Command | Result |
+|---|---|---|
+| All tests | `npm test` | ✅ 4 files, 62 tests (27 unit, 35 integration) |
+| Two workers, one order | integration | ✅ one claims; provider called once per mailbox (3 calls); 3 audit rows |
+| SKIP LOCKED | integration (row held in open tx) | ✅ second worker gets `null` in < 2 s, no waiting; order claimable exactly once afterwards |
+| 4 workers × 5 orders | integration | ✅ 15 provider calls, each address once; 1 claim audit per order; all mailboxes `attempts = 1` |
+| Claim committed before provider call | integration (read from pool inside provider) | ✅ provider saw `PROVISIONING`, `claimedBy`, 1 claim audit |
+| Deterministic failure | integration (scripted provider) | ✅ order FAILED, per-mailbox status/error/attempts, `lastError` set, audit trail |
+| Retry keeps successes | integration | ✅ only `mailbox02` re-sent; mailbox01/03 keep `externalId`, `provisionedAt`, `attempts = 1`; full 6-step audit trail |
+| Retry rules | integration | ✅ customer → Forbidden; PENDING/ACTIVE → InvalidTransition; unknown id → NotFound; 2 concurrent retries → 1 succeeds |
+| Provider throws / lost claim | integration | ✅ mailbox FAILED / `LostClaimError` with no finish audit |
+| Two real worker processes | `npx tsx src/worker/main.ts --once` ×2 | ✅ 6 orders ACTIVE, 12 mailboxes `attempts = 1`, each order claimed once |
+| Mutation M1: drop SKIP LOCKED | temporary edit | ✅ caught (SKIP LOCKED test blocked 10 s and failed) |
+| Mutation M2: no row lock | temporary edit, 3 runs | ✅ caught every run (4-5 tests failed, incl. both multi-worker tests) |
+| Mutation M3: re-provision ACTIVE on retry | temporary edit | ✅ caught |
+| Mutation M4: finish ignores claim owner | temporary edit | ✅ caught |
+| Flakiness | integration ×5 | ✅ 35/35 each run |
+| Worker smoke vs dev DB (0 orders) | `npm run worker -- --once` | ✅ started, stopped, exit 0 |
+| Migrations | `prisma migrate status` | ✅ 2 migrations, dev and test DBs up to date |
+| Lint / typecheck / build | | ✅ / ✅ (after fix 9) / ✅ |
 
 ### Phase 7 (~11:18 AM PKT): order creation service + integration tests
 
@@ -110,6 +136,7 @@ _None yet._
 | 4. Verify: standalone client, clean clone, prod audit | 10:55:49 AM | 11:00:15 AM | ~4 min |
 | 5. Fix server-only + audit, re-verify | 11:00:15 AM | 11:06:40 AM | ~6 min |
 | 6. Order state machine + unit tests | 11:06:40 AM | 11:14:16 AM | ~8 min |
-| 7. Order creation service + PostgreSQL integration tests | 11:14:16 AM | _in progress_ | _n/a_ |
+| 7. Order creation service + PostgreSQL integration tests | 11:14:16 AM | 11:23:37 AM | ~9 min |
+| 8. Providers, worker, retry + worker tests | 11:23:37 AM | _in progress_ | _n/a_ |
 
 **Total:** _in progress_
