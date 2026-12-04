@@ -1,4 +1,5 @@
 import { NextResponse, type NextRequest } from "next/server";
+import { withNotice } from "@/config/notices";
 import { DomainError, ForbiddenError } from "@/domain/errors";
 import { SESSION_COOKIE, sessionCookieOptions } from "@/server/auth/session";
 import { errorResponse } from "@/server/http/error-response";
@@ -7,7 +8,7 @@ import { login } from "@/server/services/auth-service";
 
 /**
  * POST /api/auth/login
- * - HTML form (no JS needed): 303 to /dashboard, or back to /login?error=invalid.
+ * - HTML form (no JS needed): 303 to /dashboard?notice=signed-in, or back to /login?error=invalid.
  * - JSON: 200 { user } or the standard error body (400 / 401).
  * - Cross-site requests: 403, so no login CSRF.
  * Sets the http-only session cookie on success and revokes the session the browser already had.
@@ -25,7 +26,7 @@ export async function POST(request: NextRequest) {
 
     const response = isJson
       ? NextResponse.json({ user })
-      : NextResponse.redirect(new URL("/dashboard", request.url), 303);
+      : NextResponse.redirect(new URL(withNotice("/dashboard", "signed-in"), request.url), 303);
     response.cookies.set(SESSION_COOKIE, token, sessionCookieOptions(expiresAt));
     return response;
   } catch (err) {

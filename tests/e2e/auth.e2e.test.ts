@@ -153,6 +153,57 @@ describe("auth over HTTP (production build)", () => {
       expect(html).toMatch(/<form\b[^>]*action="\/api\/auth\/logout"[^>]*>\s*<button\b[^>]*type="submit"/);
       expect(html).toContain("Signed in as");
     });
+
+    it.each([
+      ["admin", ADMIN],
+      ["customer", ALICE],
+    ])("dashboard (%s): sidebar nav marks the current page, toaster is mounted", async (_label, creds) => {
+      const cookie = await signIn(creds.email, creds.password);
+      const html = await (await get("/dashboard", cookie)).text();
+
+      expect(html).toMatch(/<nav\b[^>]*aria-label="Main"/);
+      const link = tag(html, "a", 'href="/dashboard"');
+      expect(link).toMatch(/aria-current="page"/);
+      expect(html).toMatch(/<section\b[^>]*aria-label="Notifications/); // sonner's live region
+    });
+
+    it("the favicon is public: it loads for signed-out visitors", async () => {
+      const res = await get("/icon.svg");
+      expect(res.status).toBe(200);
+      expect(res.headers.get("content-type")).toMatch(/image\/svg\+xml/);
+    });
+
+    it("dashboard: stat cards, recent orders table, and the saved sidebar collapse state", async () => {
+      const cookie = await signIn(ADMIN.email, ADMIN.password);
+
+      const expanded = await (await get("/dashboard", cookie)).text();
+      for (const label of ["Total orders", "Active", "In progress", "Failed", "Recent orders"]) {
+        expect(expanded).toContain(label);
+      }
+      expect(expanded).toMatch(/<dl\b[^>]*aria-label="Order summary"/);
+      expect(expanded).toContain('data-collapsed="false"');
+
+      const collapsed = await (await get("/dashboard", `${cookie}; mom_sidebar=collapsed`)).text();
+      expect(collapsed).toContain('data-collapsed="true"');
+    });
+
+    it("sign-in and sign-out redirects carry a one-time notice; unknown notices are ignored", async () => {
+      const login = await postLoginForm(ALICE.email, ALICE.password);
+      expect(login.headers.get("location")).toMatch(/\/dashboard\?notice=signed-in$/);
+      const cookie = sessionSetCookie(login)!.split(";")[0]!;
+
+      const logout = await postLogout(cookie);
+      expect(logout.headers.get("location")).toMatch(/\/login\?notice=signed-out$/);
+
+      const known = await (await get("/login?notice=signed-out")).text();
+      expect(known).toContain("You have been signed out.");
+      const unknown = await (await get("/login?notice=%3Cscript%3Ealert(1)%3C%2Fscript%3E")).text();
+      // Next's router data echoes the URL query (percent-encoded), so check what the page passed on:
+      // FlashToast gets no notice, and the raw value never reaches the markup.
+      expect(unknown).toContain('\\"notice\\":\\"$undefined\\"');
+      expect(unknown).not.toContain("<script>alert(1)");
+      expect(unknown).not.toContain("You have been signed out.");
+    });
   });
 
   it.each([

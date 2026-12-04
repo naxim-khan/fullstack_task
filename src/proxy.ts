@@ -28,6 +28,7 @@ export async function proxy(request: NextRequest) {
 }
 
 export const config = {
-  // Everything except API routes, Next internals and static files.
-  matcher: ["/((?!api/|_next/static|_next/image|favicon\\.ico).*)"],
+  // Everything except API routes, Next internals and public metadata files (the favicon must
+  // load on the signed-out login page too).
+  matcher: ["/((?!api/|_next/static|_next/image|favicon\\.ico|icon\\.svg).*)"],
 };

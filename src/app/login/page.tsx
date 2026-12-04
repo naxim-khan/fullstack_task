@@ -1,5 +1,7 @@
 import { redirect } from "next/navigation";
+import { FlashToast } from "@/components/ui/flash-toast";
 import { APP_NAME } from "@/config/app";
+import { noticeFrom } from "@/config/notices";
 import { getCurrentUser } from "@/server/auth/session";
 import { LoginForm } from "./_components/login-form";
 
@@ -13,7 +15,7 @@ const ERROR_MESSAGES: Record<string, string> = {
 
 export default async function LoginPage({ searchParams }: PageProps<"/login">) {
   if (await getCurrentUser()) redirect("/dashboard");
-  const { error } = await searchParams;
+  const { error, notice } = await searchParams;
   const errorMessage = typeof error === "string" ? ERROR_MESSAGES[error] : undefined;
 
   return (
@@ -24,6 +26,7 @@ export default async function LoginPage({ searchParams }: PageProps<"/login">) {
           <h1 className="text-2xl font-semibold sm:text-3xl">Sign in</h1>
         </div>
         <LoginForm errorMessage={errorMessage} />
+        <FlashToast notice={noticeFrom(notice)} />
       </div>
     </main>
   );

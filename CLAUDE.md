@@ -15,11 +15,33 @@ Spec: `Full Stack Engineer Test Task Mailbox Order Manager (...).pdf` in the rep
 - **Worker** runs as a separate process from the web app.
 - Errors use one shape everywhere: typed domain errors mapped to a consistent JSON error response.
 
-## Frontend: where UI code belongs
-- **Shared style:** `src/app/globals.css` is the only place for design tokens (font, type scale, line heights, colors, 4px spacing, radii, content widths, focus outline). Tailwind's default palettes are cleared, so use token classes (`bg-surface`, `text-ink-muted`, `max-w-page`) and never raw hex values or off-system classes.
-- **Reusable UI:** `src/components/ui` (Button, SubmitButton, FormField, Alert, Badge, Container, Skeleton, EmptyState) and `src/components/icons`. These are presentational only: no data access, auth or business rules. Every button passes an explicit `type`.
-- **Route-specific UI:** in `_components/` beside its page (e.g. `src/app/dashboard/_components`), with `loading.tsx` and layouts in the route folder. Pages fetch through the server layer (`src/server/auth`, services) and pass plain props down.
-- **Client behaviour:** hooks go in `src/hooks`, only when two or more components share the behaviour. Small pure helpers go in `src/lib`, and app constants in `src/config`.
+## Frontend: separation of concerns
+Each folder has one job. UI files render markup. They do not fetch data, check auth, hold business rules or run effects.
+
+| Concern | Lives in | Rules |
+|---|---|---|
+| Design tokens | `src/app/globals.css` | The only place for font, type scale, line heights, colors, 4px spacing, radii, widths, focus ring, pointer cursor and toast styling. Default palettes are cleared, so use token classes (`bg-surface`, `text-ink-muted`), never raw hex values or off-system classes. |
+| Routes | `src/app/**` (`page.tsx`, `layout.tsx`, `loading.tsx`, `route.ts`) | Thin. Resolve the user and data through `src/server`, map search params with `src/config`, then compose components. Route handlers: zod, service, response. |
+| Route-specific UI | `src/app/<route>/_components/` | Used by one route only. Move it to `src/components` once a second route needs it. |
+| Reusable UI primitives | `src/components/ui` | Button, SubmitButton, FormField, Alert, Badge (tones), StatGrid/StatCard, DataTable (typed columns), Skeleton/SkeletonText/LoadingRegion, EmptyState, Spinner, Toaster, FlashToast, each with a `*Skeleton` where it has a shape. Presentational, typed props, no data access. Every button passes an explicit `type`. |
+| App frame | `src/components/layout` | AppShell (fixed collapsible sidebar plus a full-width content column), Sidebar, AppTopbar, PageHeader, plus their skeletons. App pages are full width; do not add max-width containers. |
+| Feature UI | `src/components/<feature>` (e.g. `orders/`) | Components shared by several routes of one feature, e.g. OrderStatusBadge. |
+| Icons | `src/components/icons` | Inline SVG, `aria-hidden`, drawn in `currentColor`. |
+| Client behaviour | `src/hooks` (`use-*.ts`) | All custom hooks: state, effects, subscriptions, browser APIs. A component that needs them calls a hook and keeps only markup, even when the hook has one caller. No JSX in hooks. |
+| Pure helpers | `src/lib` | Framework-free functions (`cn`, `isActivePath`) and thin adapters over libraries (`notify` wraps sonner). Unit tested. |
+| Constants and config | `src/config` | App name, navigation per role (`navigationFor`), notice codes, order labels, sidebar cookie. Data only. No secrets, no env reads. |
+| Server and domain | `src/server`, `src/domain` | Auth, services (e.g. `dashboard-service` for scoped read models), repositories, Prisma, state machine; `src/server/ui` for server-read UI preferences. Never imported by client components (type-only imports are fine). |
+
+Always reuse, never re-create:
+- Buttons: `Button` or `SubmitButton`.
+- Inputs: `FormField`.
+- Loading states: `loading.tsx` plus `LoadingRegion` with the matching skeletons (`SidebarSkeleton`, `AppTopbarSkeleton`, `PageHeaderSkeleton`, `StatCardSkeleton`, `DataTableSkeleton`).
+- Metrics: `StatGrid` + `StatCard`. Lists: `DataTable` with typed `DataTableColumn<T>[]` defined in the route's `_components`.
+- Empty lists: `EmptyState`.
+- Toasts: `notify.*` from `@/lib/notify`. Never import `sonner` outside `toaster.tsx` and `notify.ts`.
+- After a redirect, show a toast with `withNotice()` in the route handler and `<FlashToast notice={noticeFrom(...)} />` on the page.
+
+Toasts are for transient confirmations. An error that blocks a form stays inline, next to the form (`Alert` or `FormField` `error`). Sidebar links come only from `src/config/navigation.ts`. Hiding a link is not authorization; the server still checks every page and action.
 
 ## Invariants: never break these
 1. **Idempotent order creation.** Submitting the same order again (same idempotency key) returns the existing order. It never creates a duplicate. A DB unique constraint enforces this, not only a check before the insert.

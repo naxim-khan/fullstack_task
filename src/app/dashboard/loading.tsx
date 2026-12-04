@@ -1,19 +1,16 @@
-import { Container, LoadingRegion, Skeleton, SkeletonText } from "@/components/ui";
+import { AppShell, AppTopbarSkeleton, PageHeaderSkeleton, SidebarSkeleton } from "@/components/layout";
+import { DataTableSkeleton, LoadingRegion } from "@/components/ui";
+import { OrderStatsSkeleton } from "./_components/order-stats";
 
-/** Shown while the dashboard resolves the session. Same layout as the page, so nothing jumps. */
+/** Shown while the dashboard loads. Same frame and boxes as the page, so nothing jumps. */
 export default function DashboardLoading() {
   return (
     <LoadingRegion label="Loading dashboard…" className="flex flex-1 flex-col">
-      <div className="border-b border-border bg-surface">
-        <Container className="flex flex-wrap items-center justify-between gap-x-6 gap-y-2 py-3">
-          <Skeleton className="h-6 w-48" />
-          <Skeleton className="h-8 w-56" />
-        </Container>
-      </div>
-      <Container className="flex flex-col gap-8 py-8">
-        <Skeleton className="h-8 w-40 sm:h-9" />
-        <SkeletonText lines={3} className="max-w-md" />
-      </Container>
+      <AppShell sidebar={<SidebarSkeleton items={1} />} topbar={<AppTopbarSkeleton />}>
+        <PageHeaderSkeleton />
+        <OrderStatsSkeleton />
+        <DataTableSkeleton columns={6} rows={5} />
+      </AppShell>
     </LoadingRegion>
   );
 }

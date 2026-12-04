@@ -60,8 +60,31 @@ _(to be added)_
 18. **One mutation tested the wrong thing (Phase 12).** M4 changed `toOrigin` to return a hostname, which broke the *allowed* cases instead of loosening the comparison. Re-run as a hostname-only comparison, the port and scheme tests caught it.
 19. **Claude's dev Prisma cache served a stale client, and Claude prescribed the wrong fix (Phase 3, found in Phase 12, fixed in Phase 13).** `src/server/db.ts` cached one `PrismaClient` on `globalThis` in development. My `next dev` (PID 64781) started at 11:06, and the `Session` model was generated at 11:44. Hot reload re-evaluated the new generated client, but `db.ts` kept handing out the old instance, which had no `session` delegate. Valid logins returned 500 `Cannot read properties of undefined (reading 'create')`, and logouts with a cookie returned 500 on `deleteMany`. The tests never saw it, because each test run starts a fresh process. In Phase 12 Claude told me to restart the dev server. That treated the symptom, and any later schema change would bring the same 500 back. Fix: the dev cache is now keyed by the client class (`src/server/client-cache.ts`). Regenerating the client creates a new class, so the next reload builds a fresh client. The running server healed on hot reload without a restart, and no data was changed.
 20. **Claude's CSS class check reported false passes (Phase 14).** The first script that checked each token class against the built CSS used a `sed` escape that failed (`unterminated s command`). The search pattern became just `.`, so every class reported "ok". Claude noticed the sed errors, redid the check in Python with two known-bad classes as controls (both correctly MISSING), and only then trusted the 44/44 result.
+21. **Claude cleared my staged files (Phase 15).** I had staged the Prompt 16 work for review. Claude moved a file with `git mv`, saw staged entries, assumed it had staged them all itself, and ran `git restore --staged` on everything. That removed my staging of 26 files. Claude then saw that `git mv` could not have staged `CLAUDE.md` and the docs, and rebuilt my index exactly. 21 files were unchanged, so their current content hashed to the blobs I had staged. For the other 6 (files Claude had edited since, and the one `git mv` moved), Claude reconstructed the earlier content and accepted it only when its hash matched an existing blob. `globals.css` was found among the dangling blobs (`d50f4bc`, off by one trailing newline). All entries were re-pointed with `git update-index --cacheinfo`, with no `git add` of current content: 27 entries, exactly as before. From then on Claude used only plain file operations.
+22. **A false "invalid login" in Claude's dev smoke test (Phase 15).** zsh does not word-split `set -- $u`, so the password field was empty and both seeded users looked rejected. This is the same zsh trap as mistake 15. Re-run under `bash -c`, both roles logged in, saw the dashboard and logged out.
+23. **The favicon was behind the login redirect (Phase 15).** The new `app/icon.svg` returned 307 to `/login`, because the proxy matcher only excluded `favicon.ico`. Caught by an HTTP check, fixed in the matcher, and covered by an e2e test (signed-out `/icon.svg` → 200 `image/svg+xml`).
 
 ## Verification results
+
+### Phase 15 (~12:57 PM PKT): toasts, pointer cursor, dashboard shell, collapsible sidebar, stats and table
+
+No browser was run. Responsiveness is handled in the code:
+- From `lg` up, the sidebar is `fixed` at 256px, or a 56px rail when collapsed, with an animated width; the content column's padding follows with the same animation.
+- Below `lg`, the sidebar is an off-canvas drawer with a backdrop, Escape to close, focus moved in and back out, and a body scroll lock. When closed it is `invisible`, so it is out of the tab order.
+- Stat cards: 1, 2 or 4 columns. The table scrolls sideways and hides low-priority columns below `sm`, `md` and `lg`.
+
+| Check | Result |
+|---|---|
+| Dependency | `sonner` 2.0.8 (MIT, peers React 18/19 only). `npm audit --omit=dev`: 0 vulnerabilities. Nothing else installed (shadcn-style components written in the project) |
+| New unit tests | ✅ `navigationFor` (3), notices incl. `__proto__`/`toString`/arrays ignored (8), `isActivePath` (6), `format` (7), sidebar cookie (5) |
+| New integration tests: `getDashboardOverview` | ✅ 4: admin sees all 3 orders (10 mailboxes); a customer sees only their own; newest first and limit clamped to 1..50; zeroed stats for a customer with no orders |
+| New e2e tests | ✅ sidebar `nav[aria-label=Main]` with `aria-current="page"` for both roles; toaster live region mounted; sign-in → `/dashboard?notice=signed-in`, sign-out → `/login?notice=signed-out`; unknown notice gives FlashToast `undefined`; signed-out favicon 200; stat cards, `dl[aria-label="Order summary"]`, "Recent orders", `data-collapsed` false by default and true with the cookie |
+| Built CSS | ✅ every new class present, incl. the `lg:group-data-[collapsed=true]/shell:*` variants, the transitions and the table `hidden md:table-cell` classes; `bg-zinc-50` control still produces no CSS. Pointer rule and sonner token overrides present |
+| `npm test` | ✅ 136/136 (14 files) |
+| `npm run test:e2e` | ✅ 46/46 |
+| lint / typecheck | ✅ |
+| Dev server :3000 (HTTP, bash) | ✅ admin and alice: login → `/dashboard?notice=signed-in`; dashboard renders stats, "No orders yet" and the collapsed cookie; logout → `/login?notice=signed-out`; 0 server errors; `/icon.svg` 200 |
+| My staged index | ✅ restored to the original 27 entries (mistake 21); this phase's work is unstaged on top |
 
 ### Phase 14 (~12:36 PM PKT): login and dashboard UI, design tokens, shared components
 
@@ -306,5 +329,6 @@ _None yet._
 | 12. APP_ORIGIN origin checks | 12:06:26 PM | 12:15:30 PM | ~9 min |
 | 13. Dev-server login 500 (stale Prisma client) | 12:15:30 PM | 12:21:00 PM | ~6 min |
 | 14. Login + dashboard UI, tokens, shared components | 12:29:39 PM | 12:37:00 PM | ~7 min |
+| 15. Toasts, cursor, dashboard shell, collapsible sidebar, stats and table (Prompts 17–20) | 12:42:22 PM | 12:57:30 PM | ~15 min |
 
-**Total:** 10:30:42 AM → 12:37:00 PM ≈ **2 h 06 min** of the 4 h budget (wall clock, including the gaps between prompts)
+**Total:** 10:30:42 AM → 12:57:30 PM ≈ **2 h 27 min** of the 4 h budget (wall clock, including the gaps between prompts)

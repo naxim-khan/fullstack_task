@@ -142,3 +142,36 @@ Result: The 500 came from a stale dev Prisma client cached on `globalThis` from 
 Result: Design tokens live only in `globals.css` (system font, 14/16/24–30px scale, 4px spacing, neutral palette with a blue accent, a global focus ring). Shared UI in `src/components/ui`, icons in `src/components/icons`, one hook in `src/hooks` (used by both sign-in and sign-out), plus `src/lib/cn` and `src/config/app`. Login and dashboard rebuilt with route `_components` and a dashboard `loading.tsx`. Frontend placement note added to CLAUDE.md. No browser checks. 103 unit/integration + 41 e2e passing, lint, typecheck and build clean. Left unstaged.
 
 ---
+
+## Prompt 17: ~12:42:22 PM PKT
+
+> create a reusable global sidebar component for admin dashboard also and ensure you calaude md file include the seperation of concerns roles like hooks and et-c things seperated from ui code for components and use always reusable components skeletons loading etc stuff also install toast for alerting
+
+Result: Toasts via `sonner` (the only new dependency), restyled from the tokens and wrapped by `notify`. Sign-in and sign-out show one-time toasts through `?notice=` codes (unknown codes ignored). First sidebar plus CLAUDE.md separation-of-concerns table. The sidebar layout was superseded by Prompts 19–20.
+
+---
+
+## Prompt 18: ~12:42:29 PM PKT (sent while Prompt 17 was running)
+
+> also in global css on make the pointer cusror on every button or link hover apply this global css
+
+Result: Pointer cursor on links, enabled buttons, `[role=button]`, summary, `label[for]`, select, checkbox and radio, in `globals.css` (base layer).
+
+---
+
+## Prompt 19: ~12:49:11 PM PKT (sent while Prompts 17–18 were running)
+
+> this is not the sidebar i was looking for this sidebar should be proper sidebar like real dashboard also the dashboard ui isn't looking at all like a real dashboard you've set the max width properties inside dashboard which is not something i want it should always gain the full width and the sidebar should always stick on one side like real dashboards with proper favicons icons e-t-c fix these issues also create resuable stats cards and resuable datatable components with proper stats and params they should be used in dashboard for future uses correct the dashboard
+
+Result: Dashboard rebuilt full width, with a sidebar fixed to the left (drawer on mobile) and an SVG favicon (the proxy now lets `/icon.svg` through). New reusable `StatCard`/`StatGrid` and `DataTable` with skeletons, fed by a role-scoped `getDashboardOverview` service (4 integration tests).
+
+---
+
+## Prompt 20: ~12:53:17 PM PKT (sent while Prompt 19 was running)
+
+> the dashboard must be like a proper dashboard like a shadcn dashboard template and collapsable sidebar with proper smooth ui ux expeirence don't install shadcn but create it here in project 
+> and please don't install unsecssary things which aren't part of project don't waste time we should focuse on our tasks
+
+Result: shadcn-style shell built in-project (nothing installed): a collapsible icon-rail sidebar with animated width, tooltips, a Ctrl/Cmd+B shortcut and a cookie-persisted state; a sticky top bar with breadcrumb; a page header. 136 unit/integration + 46 e2e, lint and typecheck pass.
+
+---

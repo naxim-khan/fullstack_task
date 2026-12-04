@@ -1,24 +1,45 @@
-import { Container } from "@/components/ui";
+import { AppShell, AppTopbar, PageHeader, Sidebar } from "@/components/layout";
+import { FlashToast } from "@/components/ui/flash-toast";
+import { navigationFor } from "@/config/navigation";
+import { noticeFrom } from "@/config/notices";
 import { requireUser } from "@/server/auth/session";
-import { AccountDetails } from "./_components/account-details";
-import { DashboardHeader } from "./_components/dashboard-header";
+import { getDashboardOverview } from "@/server/services/dashboard-service";
+import { getSidebarCollapsed } from "@/server/ui/sidebar-preference";
+import { OrderStats } from "./_components/order-stats";
+import { RecentOrdersTable } from "./_components/recent-orders-table";
 
 // Protected: the user is resolved on the server before anything renders. Signed-out requests get
 // an HTTP redirect to /login.
 export const instant = false;
 
-export default async function DashboardPage() {
+export default async function DashboardPage({ searchParams }: PageProps<"/dashboard">) {
   const user = await requireUser();
+  const isAdmin = user.role === "ADMIN";
+  const [overview, collapsed, { notice }] = await Promise.all([
+    getDashboardOverview({ userId: user.id, role: user.role }),
+    getSidebarCollapsed(),
+    searchParams,
+  ]);
 
   return (
-    <>
-      <DashboardHeader user={user} />
-      <main className="flex-1">
-        <Container className="flex flex-col gap-8 py-8">
-          <h1 className="text-2xl font-semibold sm:text-3xl">Dashboard</h1>
-          <AccountDetails user={user} />
-        </Container>
-      </main>
-    </>
+    <AppShell
+      defaultCollapsed={collapsed}
+      sidebar={
+        <Sidebar
+          sections={navigationFor(user.role)}
+          user={user}
+          subtitle={isAdmin ? "Admin console" : "Customer portal"}
+        />
+      }
+      topbar={<AppTopbar breadcrumbs={["Overview", "Dashboard"]} />}
+    >
+      <PageHeader
+        title="Dashboard"
+        description={isAdmin ? "Orders and provisioning across all customers." : "Your mailbox orders at a glance."}
+      />
+      <OrderStats stats={overview.stats} />
+      <RecentOrdersTable orders={overview.recentOrders} showCustomer={isAdmin} />
+      <FlashToast notice={noticeFrom(notice)} />
+    </AppShell>
   );
 }

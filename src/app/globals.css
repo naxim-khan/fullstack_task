@@ -19,7 +19,7 @@
   /* Type scale with paired line heights. 16px body, 14px labels and helper text,
      24–30px page headings. */
   --text-*: initial;
-  --text-xs: 0.75rem; /* 12px: badges only */
+  --text-xs: 0.75rem; /* 12px: badges and nav section titles only */
   --text-xs--line-height: 1rem;
   --text-sm: 0.875rem; /* 14px: labels, helper text, metadata */
   --text-sm--line-height: 1.25rem;
@@ -34,6 +34,9 @@
 
   /* Spacing: every p-*, m-*, gap-*, h-*, w-* step is a multiple of 4px. */
   --spacing: 0.25rem;
+  --spacing-sidebar: 16rem; /* 256px: expanded sidebar (w-sidebar, lg:pl-sidebar) */
+  --spacing-sidebar-collapsed: 3.5rem; /* 56px: collapsed icon rail */
+  --spacing-topbar: 3.5rem; /* 56px: top bar and sidebar brand row (h-topbar) */
 
   /* Colors: light neutral canvas, white surfaces, dark ink, one blue accent. */
   --color-*: initial;
@@ -49,10 +52,18 @@
   --color-accent: #1d4ed8; /* primary actions and focus: 6.7:1 on surface */
   --color-accent-hover: #1e40af;
   --color-accent-contrast: #ffffff; /* text on accent */
+  --color-accent-subtle: #eff6ff; /* active nav item, info toast: accent text 6.2:1 */
+  --color-accent-border: #bfdbfe;
   --color-danger: #b91c1c; /* error text and icons: 5.9:1 on danger-subtle */
   --color-danger-hover: #991b1b;
   --color-danger-subtle: #fef2f2;
   --color-danger-border: #f3b4b4;
+  --color-success: #15803d; /* success text: 4.8:1 on success-subtle */
+  --color-success-subtle: #f0fdf4;
+  --color-success-border: #bbf7d0;
+  --color-warning: #b45309; /* warning text: 4.8:1 on warning-subtle */
+  --color-warning-subtle: #fffbeb;
+  --color-warning-border: #fde68a;
   --color-focus: #1d4ed8;
 
   /* Radii */
@@ -62,9 +73,8 @@
   --radius-lg: 0.5rem;
   --radius-full: 9999px;
 
-  /* Content widths: `max-w-form` and `max-w-page`. */
+  /* Content widths. App pages are full width; only the sign-in form is capped. */
   --container-form: 25rem; /* 400px: sign-in form */
-  --container-page: 72rem; /* 1152px: app content */
 }
 
 @layer base {
@@ -89,4 +99,52 @@
     outline: 2px solid var(--color-focus);
     outline-offset: 2px;
   }
+
+  /* Pointer cursor on every clickable control. Tailwind's preflight resets buttons to the
+     default arrow. Disabled controls keep their own cursor (`disabled:cursor-not-allowed`). */
+  a[href],
+  button:not(:disabled),
+  [role="button"]:not([aria-disabled="true"]),
+  summary,
+  label[for],
+  select:not(:disabled),
+  input[type="checkbox"]:not(:disabled),
+  input[type="radio"]:not(:disabled) {
+    cursor: pointer;
+  }
+}
+
+/*
+ * Toasts (sonner), restyled with the tokens above. These rules are deliberately outside
+ * @layer: sonner injects unlayered CSS at runtime, which would beat any layered rule. The
+ * leading `html` gives them higher specificity than sonner's own selectors.
+ */
+html [data-sonner-toaster][data-sonner-theme] {
+  font-family: var(--font-sans);
+  --border-radius: var(--radius-md);
+  --normal-bg: var(--color-surface);
+  --normal-border: var(--color-border);
+  --normal-text: var(--color-ink);
+  --success-bg: var(--color-success-subtle);
+  --success-border: var(--color-success-border);
+  --success-text: var(--color-success);
+  --warning-bg: var(--color-warning-subtle);
+  --warning-border: var(--color-warning-border);
+  --warning-text: var(--color-warning);
+  --info-bg: var(--color-accent-subtle);
+  --info-border: var(--color-accent-border);
+  --info-text: var(--color-accent);
+  --error-bg: var(--color-danger-subtle);
+  --error-border: var(--color-danger-border);
+  --error-text: var(--color-danger);
+}
+
+html [data-sonner-toast][data-styled="true"] {
+  font-size: var(--text-sm);
+  line-height: var(--text-sm--line-height);
+}
+
+html [data-sonner-toast] :focus-visible {
+  outline: 2px solid var(--color-focus);
+  outline-offset: 2px;
 }

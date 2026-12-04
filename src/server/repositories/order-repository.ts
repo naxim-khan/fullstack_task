@@ -147,3 +147,32 @@ export async function resetOrderForRetry(tx: Prisma.TransactionClient, orderId: 
     data: { status: "PENDING", claimedBy: null, claimedAt: null },
   });
 }
+
+/** Order count and mailbox total per status. `customerId` undefined means every customer. */
+export function countOrdersByStatus(db: Db, customerId: string | undefined) {
+  return db.order.groupBy({
+    by: ["status"],
+    where: customerId === undefined ? {} : { customerId },
+    _count: { _all: true },
+    _sum: { mailboxCount: true },
+  });
+}
+
+/** Newest orders first (id breaks ties). `customerId` undefined means every customer. */
+export function listRecentOrders(db: Db, customerId: string | undefined, limit: number) {
+  return db.order.findMany({
+    where: customerId === undefined ? {} : { customerId },
+    orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+    take: limit,
+    select: {
+      id: true,
+      domain: true,
+      provider: true,
+      mailboxCount: true,
+      status: true,
+      attempts: true,
+      createdAt: true,
+      customer: { select: { email: true } },
+    },
+  });
+}
