@@ -32,3 +32,11 @@ Result: `docs/AI_WORKLOG.md` and `docs/PROMPTS.md` created. `CLAUDE.md` updated 
 Result: added `docker-compose.yml` (Postgres 16, named volume `pgdata`), `.env.example` and `.gitignore` (ignores `.env` and `*.pdf`, keeps `.env.example`). Started the DB and ran `SELECT version();` → PostgreSQL 16.16. Did not scaffold Next.js or commit.
 
 ---
+
+## Prompt 4: ~10:43:42 AM PKT
+
+> setup next.js app router in this repo with npm, strict typescript, tailwind, and eslint. preserve the existing docker setup and docs. run lint, typecheck and a product build. leave the changes unstaged so i can review and commit them myself. tell which files changed and which checks passed
+
+Result: scaffolded Next.js 16.5 (App Router, `src/`, TypeScript strict + `noUncheckedIndexedAccess`, Tailwind v4, ESLint) via create-next-app in a scratch dir, then copied into the repo without overwriting existing files; merged `.gitignore`. Added `typecheck` script. Lint, typecheck and production build pass. Left unstaged.
+
+---

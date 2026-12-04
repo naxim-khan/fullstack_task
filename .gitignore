@@ -8,6 +8,8 @@
 
 # Dependencies
 node_modules/
+/.pnp
+.pnp.*
 
 # Next.js / build output
 .next/
@@ -15,6 +17,10 @@ out/
 build/
 next-env.d.ts
 *.tsbuildinfo
+
+# Vercel / certs
+.vercel
+*.pem
 
 # Testing
 coverage/

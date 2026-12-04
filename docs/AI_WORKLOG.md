@@ -26,7 +26,7 @@ _(to be added)_
 
 ## Times Claude Code was wrong, and how I fixed it
 
-_None recorded yet._
+1. **Typecheck script failed on a clean tree (Phase 2).** Claude added `"typecheck": "tsc --noEmit"`, which failed with `Cannot find name 'LayoutProps'` because Next 16's route types in `.next/types` only exist after a build or `next typegen`. Fix: changed the script to `next typegen && tsc --noEmit` and re-verified after deleting `.next`.
 
 ## Manual edits
 
@@ -37,6 +37,7 @@ _None yet._
 | Phase | Start (PKT) | End (PKT) | Duration |
 |---|---|---|---|
 | 0. Project rules (`CLAUDE.md`, worklog, prompt log) | 10:30:42 AM | 10:40:07 AM | ~9 min |
-| 1. Local Postgres 16 (Docker Compose, env, gitignore) | 10:40:07 AM | _in progress_ | _n/a_ |
+| 1. Local Postgres 16 (Docker Compose, env, gitignore) | 10:40:07 AM | 10:43:42 AM | ~4 min |
+| 2. Next.js scaffold (App Router, strict TS, Tailwind, ESLint) | 10:43:42 AM | _in progress_ | _n/a_ |
 
 **Total:** _in progress_
