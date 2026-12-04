@@ -1,6 +1,8 @@
 # Mailbox Order Manager
 
-> **Demo video:** <https://youtu.be/vvJXmixKcdY>
+**Demo video** (click to watch on YouTube):
+
+[![Mailbox Order Manager demo](https://img.youtube.com/vi/vvJXmixKcdY/maxresdefault.jpg)](https://youtu.be/vvJXmixKcdY)
 
 An internal tool for ordering pre-warmed Google and Microsoft mailboxes.
 
