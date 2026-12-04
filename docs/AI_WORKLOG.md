@@ -31,7 +31,20 @@ _(to be added)_
 3. **Claude's own check harness was wrong twice (Phase 4).** Its first `SELECT 1` script used top-level `await` from a scratch directory (tsx compiled it as CJS), and the second could not resolve `dotenv` from outside the repo. Fix: wrapped the check in `main()` and ran it from a temporary file in the repo root, deleted afterwards.
 4. **Claude called the Prisma audit finding dev-only, which was wrong (Phase 3, found in Phase 4).** `npm audit --omit=dev` still failed with 3 high (`effect` 3.20.0, GHSA-7589-6fvf-x4pw). `prisma` is an optional peer of `@prisma/client`, so npm counts it as a production dependency. Fix (Phase 5): a scoped override `"overrides": { "@prisma/config": { "effect": "3.22.6" } }`. Both audits now report 0 vulnerabilities, and the Prisma CLI still validates, migrates and seeds.
 
+5. **Three state-machine tests could never fail (Phase 6).** Claude's tests "allows exactly four transitions", "only FAILED can go back to PENDING" and "ACTIVE is terminal" filtered the hand-written `EXPECTED` table instead of calling `canTransition`, so they passed whatever the implementation did. A mutation check exposed it: adding an illegal `FAILED -> PROVISIONING` failed only 1 test. Fix: those tests now call `canTransition`. The same mutation now fails 2 tests, and adding `ACTIVE -> PENDING` fails 5.
+
 ## Verification results
+
+### Phase 6 (~11:08 AM PKT): order state machine
+
+| Check | Command | Result |
+|---|---|---|
+| Unit tests | `npm test` (`vitest run`) | ✅ 1 file, 22 tests passed: all 16 (from, to) pairs incl. 4 same-status, plus invariants |
+| Mutation: add `FAILED -> PROVISIONING` | temporary edit, then restored | ✅ caught (2 tests failed) |
+| Mutation: add `ACTIVE -> PENDING` | temporary edit, then restored | ✅ caught (5 tests failed) |
+| Lint | `npm run lint` | ✅ exit 0 |
+| Typecheck | `npm run typecheck` | ✅ exit 0 |
+| Purity | `grep ^import` on the module | ✅ only `import type { OrderStatus }` (erased at runtime) |
 
 ### Phase 5 (~11:01 AM PKT): after removing `server-only` and adding the `effect` override
 
@@ -70,6 +83,7 @@ _None yet._
 | 2. Next.js scaffold (App Router, strict TS, Tailwind, ESLint) | 10:43:42 AM | 10:48:53 AM | ~5 min |
 | 3. Prisma schema, first migration, seed | 10:48:53 AM | 10:55:49 AM | ~7 min |
 | 4. Verify: standalone client, clean clone, prod audit | 10:55:49 AM | 11:00:15 AM | ~4 min |
-| 5. Fix server-only + audit, re-verify | 11:00:15 AM | _in progress_ | _n/a_ |
+| 5. Fix server-only + audit, re-verify | 11:00:15 AM | 11:06:40 AM | ~6 min |
+| 6. Order state machine + unit tests | 11:06:40 AM | _in progress_ | _n/a_ |
 
 **Total:** _in progress_

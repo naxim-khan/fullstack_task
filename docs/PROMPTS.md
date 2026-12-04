@@ -64,3 +64,11 @@ Result: standalone tsx `SELECT 1` through `src/server/db.ts` FAILED: `import "se
 Result: removed `import "server-only"` from `src/server/db.ts` and the unused `server-only` package; added `overrides: { "@prisma/config": { "effect": "3.22.6" } }`. After a clean `npm ci` every check passed: plain-tsx `SELECT 1`, `npm audit --omit=dev` (0), full audit (0), `prisma validate`, migrate status/deploy, seed x2 (1 ADMIN, 2 CUSTOMER), lint, typecheck, build. Left unstaged.
 
 ---
+
+## Prompt 8: ~11:06:40 AM PKT
+
+> build the order state machine as a pure typescript module using the existing order status type. allow PENDING to PROVISIONING, PROVISIONING to ACTIVE or FAILED,  and FAILED back to PENDING. test all 16 status pairs, including same-status attempts. keep database writes and authorization in the service layer. run the tests, link, and typecheck. leave everything unstaged and tell which files changed and which checks passed
+
+Result: pure `src/domain/order/order-state-machine.ts` (type-only import of Prisma `OrderStatus`, no I/O, no auth) with a hand-written 4x4 test matrix in Vitest 5 (22 tests). Bumped `@types/node` to ^24 to satisfy vitest's peer range. Mutation checks found 3 tautological tests, which were fixed. Tests, lint, typecheck pass. Left unstaged.
+
+---
