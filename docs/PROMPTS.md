@@ -219,11 +219,3 @@ Result: Interrupted by me. Claude read the PDF and the repo, then tried to add a
 Result: No infrastructure file had changed (the Docker change was rejected before it ran). Wrote `README.md` (demo link placeholder at the top, steps 1–10 in order, logins, production mode, configuration, API, known limitations, troubleshooting) and `docs/ARCHITECTURE.md` (14 patterns with location, reason and rejected alternative, plus an invariants table); filled the worklog key prompts and two highlighted corrections. A fresh clone with a separate database followed the README in 98 s: all steps passed except `docker compose up`, which conflicts with the running stack's fixed container name (documented). Tests 211/211, e2e 72/72, lint and typecheck clean. Everything left unstaged.
 
 ---
-
-## Prompt 26: ~1:58:40 PM PKT
-
-> ensure the gitignore is proper with actual things so i can perform the last commit
-
-Result: Rewrote `.gitignore` for what this project generates: `.env` (template kept), `node_modules/`, `src/generated/`, `.next/`, `next-env.d.ts`, `*.tsbuildinfo`, `*.log`, the task PDF, Claude Code local settings, `*.pem`, and OS/editor files. Dropped template leftovers for yarn/pnpm, Vercel, `out/`, `build/` and coverage. No tracked file is ignored, and the only files left to add are `README.md` and `docs/ARCHITECTURE.md`. Unstaged.
-
----

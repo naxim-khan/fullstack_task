@@ -422,6 +422,6 @@ _None yet._
 | 15. Toasts, cursor, dashboard shell, collapsible sidebar, stats and table (Prompts 17–20) | 12:42:22 PM | 12:57:30 PM | ~15 min |
 | 16. My orders, create-order form, keyset pagination, indexes (Prompt 21) | 1:04:21 PM | 1:15:00 PM | ~11 min |
 | 17. Order detail, admin filters, Previous, admin retry + tests (Prompts 22–23) | 1:20:36 PM | 1:34:00 PM | ~14 min |
-| 18. README, ARCHITECTURE, worklog highlights, clean-clone check, `.gitignore` (Prompts 24–26) | 1:38:25 PM | 2:01:00 PM | ~23 min |
+| 18. README, ARCHITECTURE, worklog highlights, clean-clone check, `.gitignore` (Prompts 24–25) | 1:38:25 PM | 2:01:00 PM | ~23 min |
 
 **Total:** 10:30:42 AM → 2:01:00 PM ≈ **3 h 30 min** of the 4 h budget (wall clock, including the gaps between prompts)
