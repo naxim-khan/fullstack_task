@@ -18,13 +18,39 @@ I started by setting the project rules before writing any code. I asked Claude C
 > ad a brief reminder to make a small commits and record actuall prompts, mistakes, fixes, manual edits, and time per phase in docs/AI_WORKLOG.md as we go . Stop after creating claude.md tell me which files changes and what you checked in the repo read the pdf also extract your rules from there also
 > file name is Full Stack Engineer Test Task Mailbox Order Manager (Next.js + PostgreSQL, built with Claude Code).pdf
 
-### 2.
-_(to be added)_
+### 2. Order creation with idempotency as a database guarantee (Prompt 9)
 
-### 3.
-_(to be added)_
+> build the order creation service and a postgresql integration test. validate the domain, provider, and mailbox count. take the customer id from the caller seperately from the form input. create the pending order, it's mailboxes, and its first audit entry in one transaction. test two simultaneious identical requests from the same customer: both should return the same order ID, with no duplicate mailboxes or audit entries. reject a reused key if the payload changes, and verify two customers can use the same key independently stop before routes and ui run tests, lint, and typecheck. leave everything unstaged and tell me which files changed and what you verified.
+
+Why it mattered: it pinned idempotency to a unique constraint and a race test (two simultaneous identical requests), not a check before the insert. It also kept the customer id out of the form input. A mutation check later showed the first tests did not prove the single transaction, which led to correction 6.
+
+### 3. The worker: an atomic claim committed before provider calls (Prompt 10)
+
+> build the mocked google and microsoft providers and the standalone provisioning worker. claim one pending order atomically and audit the transition in the same transaction. commit the claim before calling the provider. track each mailbox result and preserve successful mailboxes on retry. test two workers competing for one order and verify each mailbox is provisioned once. make success and faiulre deterministic in tests. leave everything unstaged and tell me which files changed and what you verified
+
+Why it mattered: it set the concurrency design up front: `FOR UPDATE SKIP LOCKED`, the claim and its audit entry committed before slow provider calls, and successful mailboxes kept on retry. It also asked for deterministic randomness, so the "two workers, one order" test is reliable.
+
+### 4. Asking Claude to review its own auth code (Prompt 13)
+
+> review the login and logout changes before i commit. check token generaiton and storage, server-side expiry, cookies flags, and how the login and logout POSTs handle cross-site requests. verify the role comes from the database and passwords and tokens stay out of logs. fix any concrete gaps and ad a focused test for each fix. run the full suite, link typecheck, and production build. leave everything unstaged. tell me which files changed, what you verified and anyremaining limitation.
+
+Why it mattered: the review found five real gaps in code Claude had written an hour earlier and that had passed every test, including login CSRF and sessions surviving re-login. Each fix got a focused test and a mutation check (correction 14).
+
+### 5. Finishing the admin flows with targeted tests (Prompts 22–23)
+
+> extend the existing orders screens to finish the admin and detail flows. add one shared order detail page showing each mailbox status and the chronological audit history. link to it from the list. customers can open only their own orders, and admins can open any order. 
+> on all orders add stauts and provider filters that work together in postgressql validate them with zod, reset the cursor when filters change, and preserve the filters when paging. add previous to the shared cursor pagination. for failed orders, wire an admin only retry button to the existing retry service and show the updated status and audit entry.
+
+> then reuse the existing components and services. test customer isolation by direct url, combined filters across pages, and admin retry, including rejection for customers and non failed orders. run targete automated tests, link , and typecheck. leave visual qa and commits to me. list the changed files and results
+
+Why it mattered: it named the exact cases to prove: isolation by direct URL, combined filters across pages, and retry rejected for customers and for non-FAILED orders. Writing those tests exposed three wrong assumptions in the test data (corrections 28–30).
 
 ## Times Claude Code was wrong, and how I fixed it
+
+**Two highlighted corrections** (the full list follows):
+
+- **`z.coerce.number()` let `true` and `[1]` create real orders (correction 10).** Claude's validation passed its own tests. I asked for regression tests to be written and run *before* the fix, so the failure was visible: both inputs created an order, mailboxes and an audit entry. The fix accepts only numbers or digit-only strings, and the tests went from failing to passing.
+- **The first integration tests could not detect a broken transaction (correction 6).** A mutation check moved the audit insert outside the transaction, and all 22 tests still passed. Tests that make a later insert fail, using a temporary PostgreSQL trigger, now catch it. From then on, mutation checks ran against each invariant and found more weak tests (corrections 5, 25 and the Phase 11 auth mutations).
 
 1. **Typecheck script failed on a clean tree (Phase 2).** Claude added `"typecheck": "tsc --noEmit"`, which failed with `Cannot find name 'LayoutProps'` because Next 16's route types in `.next/types` only exist after a build or `next typegen`. Fix: changed the script to `next typegen && tsc --noEmit` and re-verified after deleting `.next`.
 2. **Shared Prisma client could not load in the worker (Phase 3, found in Phase 4).** Claude put `import "server-only"` in `src/server/db.ts`. That guard throws in any plain Node/tsx process, so the standalone worker would crash on startup with `This module cannot be imported from a Client Component module`. Lint, typecheck and build all passed, so only running it outside Next.js exposed the bug. Fix (Phase 5, approved by me): removed the import and the unused `server-only` package. Plain `npx tsx` now returns `SELECT 1 -> [ { ok: 1 } ]`.
@@ -72,7 +98,30 @@ _(to be added)_
 29. **The first filter EXPLAIN test expected the wrong index (Phase 17).** Only 2% of the rows were FAILED, so PostgreSQL rightly read `(status, created_at, id)` and filtered by provider. Claude changed the data so neither filter alone is selective (50% FAILED, 4% Google). The plan then used `orders_provider_status_created_at_id_idx` with no Seq Scan and no Sort.
 30. **Audit fixtures written in one statement shared a timestamp (Phase 17).** `createMany` gave every entry the same `now()`, so their order depended on random UUIDs, and the chronology test failed sometimes. Claude's first fix used future timestamps, which put the fixtures after the real retry entry. Fixtures are now anchored 1 ms and 2 ms after the creation entry. 3 runs in a row passed.
 31. **Two e2e assumptions were wrong (Phase 17).** The timeline shows the actor as "Worker", not the raw `worker:e2e`. And 50 seeded rows gave only 13 Google + FAILED matches, one page, so there was no Next link. Claude fixed the assertion and seeded 100 rows (25 matches, more than one page).
+32. **Claude tried to change infrastructure during a docs task (Phase 18).** Asked for "production level" Docker Compose, Claude wrote a Dockerfile, a `.dockerignore` and app/worker services into one command. I rejected the tool call before it ran and asked to keep the existing PostgreSQL-only compose setup and the npm commands. `git status` afterwards showed no infrastructure file changed.
+33. **Claude's clean-clone script killed its own shell (Phase 18).** `pkill -f "next dev -p 3200"` also matched the shell whose command line contained the script text. Then a `pgrep -f` wait loop matched itself and never ended. The script itself finished (its log shows every step). Claude stopped the stuck waits, read the log, and removed the clone's database, network and volume by name.
 ## Verification results
+
+### Phase 18 (~1:56 PM PKT): README and ARCHITECTURE, verified on a clean clone
+
+A fresh `git clone` of HEAD `8bd83ef` into a temporary directory, using a separate database (`mailbox_orders_clean` on the running server) and app port 3200. Each README step was timed from the clone.
+
+| README step | Result | Elapsed |
+|---|---|---|
+| 2. `git clone`, `cp .env.example .env` (DB name and port changed) | ✅ | 0 s |
+| 3. `docker compose up -d --wait` | ❌ as expected while my stack runs: `container name "/mailbox-orders-db" is already in use` (fixed `container_name`). Documented in README Troubleshooting and Known limitations. The clone used the running server instead | 0 s |
+| 4. `npm ci` | ✅ 535 packages; `prisma generate` ran from postinstall (warm npm cache) | 16 s |
+| 5. `npm run db:deploy` | ✅ created the database and applied all 5 migrations | 18 s |
+| 6. `npm run db:seed` ×2 | ✅ 3 users, second run idempotent | 22 s |
+| 7. `npm run dev -- -p 3200` | ✅ `/login` 200, signed-out `/orders` 307, alice and admin sign in, `/orders` 200 | 28 s |
+| 9. Customer orders | ✅ create 201, replay of the same key 200 with the same id | 29 s |
+| 8. `npm run worker -- --once` | ✅ failure rate 0: 2 orders ACTIVE (3/3); failure rate 1: 1 order FAILED (0/3) | 31 s |
+| 9. Admin retry | ✅ customer retry 403; admin filter `status=failed` finds it; admin retry 200; detail page shows "Retry requested by admin" | 35 s |
+| 10. `npm test` | ✅ 211/211 (19 files) | 63 s |
+| 10. `npm run test:e2e` | ✅ 72/72 (3 files, including `next build`) | 87 s |
+| 10. lint / typecheck | ✅ exit 0 / exit 0 | 98 s |
+
+Total: 98 s, well under the 10-minute target. Not measured: a cold `npm ci` with no npm cache. Cleanup: dropped `mailbox_orders_clean` and `mailbox_orders_clean_test`, removed the `clean-clone_default` network and `clean-clone_pgdata` volume, and deleted the clone. My dev database is unchanged (3 users, 2 orders). The README's API table was checked against the route handlers, which led to corrected login and logout status codes before the run.
 
 ### Phase 17 (~1:32 PM PKT): order detail, admin filters, Previous, admin retry
 
@@ -373,5 +422,6 @@ _None yet._
 | 15. Toasts, cursor, dashboard shell, collapsible sidebar, stats and table (Prompts 17–20) | 12:42:22 PM | 12:57:30 PM | ~15 min |
 | 16. My orders, create-order form, keyset pagination, indexes (Prompt 21) | 1:04:21 PM | 1:15:00 PM | ~11 min |
 | 17. Order detail, admin filters, Previous, admin retry + tests (Prompts 22–23) | 1:20:36 PM | 1:34:00 PM | ~14 min |
+| 18. README, ARCHITECTURE, worklog highlights, clean-clone check, `.gitignore` (Prompts 24–26) | 1:38:25 PM | 2:01:00 PM | ~23 min |
 
-**Total:** 10:30:42 AM → 1:34:00 PM ≈ **3 h 03 min** of the 4 h budget (wall clock, including the gaps between prompts)
+**Total:** 10:30:42 AM → 2:01:00 PM ≈ **3 h 30 min** of the 4 h budget (wall clock, including the gaps between prompts)

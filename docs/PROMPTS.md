@@ -201,3 +201,29 @@ Result: Shared order detail page (`/orders/[id]`: summary, mailbox table, chrono
 Result: Reused the existing shell, DataTable, Badge, SubmitButton, Alert, EmptyState and services; added SelectField only. Tests: 16 integration (detail access, retry incl. customer and non-FAILED rejection), 5 integration (combined filters across pages, Previous round trip, filter EXPLAIN), 13 e2e (direct-URL isolation, filters over HTTP, retry API 200/401/403/404/409). `npm test` 211/211, e2e 72/72, lint and typecheck clean. Nothing staged or committed; visual QA left to the user.
 
 ---
+
+## Prompt 24: ~1:38:25 PM PKT
+
+> prepare the submission docs from the actual rep. write the readme and read the pdf file also like what they described with prerequisites, clean-clone setup, migraitons, seed logins, app and worker commands, tests, and known limitations, wrote docs/ARCHITECTURE.md with each pattern, its file location, why we used it, and and one alternative we rjected. in docs/AI_WORKLOG.md, highlight 3 to 5 actual prompts and two geunine corrections. keep the full prompt log as supporting evidence. follow the readme from a fresh local clone using a seperate database, time it against the ten-minute target and report what you verfieid. leave everything unstaged. i'll supply the demo URL 
+>
+> the readme should follow a sequential order and docker compose also te aligned ensure production level things
+
+Result: Interrupted by me. Claude read the PDF and the repo, then tried to add a Dockerfile, `.dockerignore` and app/worker services to `docker-compose.yml`; I rejected that tool call before it ran, so no infrastructure file was written. Continued in Prompt 25.
+
+---
+
+## Prompt 25: ~1:42:46 PM PKT
+
+> keep the existing postgressql compose setup and npm commands for the app and worker. check git status and tell me if any infrasturcture files were already changed during this docs step leave those changes for my review. read the assignment pdf and write readme and docs architecture md from the actual repo verify the readme steps in a temporary clean clone with a seperate database leave a spot at the top of the reame for my demo link leave everything unstaged and list the files changed and checks run.
+
+Result: No infrastructure file had changed (the Docker change was rejected before it ran). Wrote `README.md` (demo link placeholder at the top, steps 1–10 in order, logins, production mode, configuration, API, known limitations, troubleshooting) and `docs/ARCHITECTURE.md` (14 patterns with location, reason and rejected alternative, plus an invariants table); filled the worklog key prompts and two highlighted corrections. A fresh clone with a separate database followed the README in 98 s: all steps passed except `docker compose up`, which conflicts with the running stack's fixed container name (documented). Tests 211/211, e2e 72/72, lint and typecheck clean. Everything left unstaged.
+
+---
+
+## Prompt 26: ~1:58:40 PM PKT
+
+> ensure the gitignore is proper with actual things so i can perform the last commit
+
+Result: Rewrote `.gitignore` for what this project generates: `.env` (template kept), `node_modules/`, `src/generated/`, `.next/`, `next-env.d.ts`, `*.tsbuildinfo`, `*.log`, the task PDF, Claude Code local settings, `*.pem`, and OS/editor files. Dropped template leftovers for yarn/pnpm, Vercel, `out/`, `build/` and coverage. No tracked file is ignored, and the only files left to add are `README.md` and `docs/ARCHITECTURE.md`. Unstaged.
+
+---
