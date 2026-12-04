@@ -110,6 +110,51 @@ describe("auth over HTTP (production build)", () => {
     expect(html).toContain('type="password"');
   });
 
+  describe("UI accessibility contract (server-rendered HTML)", () => {
+    const tag = (html: string, element: string, marker: string) =>
+      html.match(new RegExp(`<${element}\\b[^>]*${marker}[^>]*>`, "i"))?.[0] ?? "";
+
+    it("login: labeled fields with autocomplete, one submit button, no downloaded fonts", async () => {
+      const html = await (await get("/login")).text();
+
+      expect(html).toMatch(/<h1\b[^>]*>Sign in<\/h1>/);
+      for (const [name, autocomplete] of [["email", "username"], ["password", "current-password"]]) {
+        const input = tag(html, "input", `name="${name}"`);
+        expect(input).toMatch(new RegExp(`id="${name}"`));
+        expect(input).toMatch(new RegExp(`autocomplete="${autocomplete}"`, "i"));
+        expect(input).toMatch(/required/);
+        expect(html).toMatch(new RegExp(`<label\\b[^>]*for="${name}"`));
+      }
+      expect(tag(html, "button", 'type="submit"')).not.toBe("");
+      expect(html).not.toMatch(/<button(?![^>]*type=)[^>]*>/); // every button declares its type
+      expect(html).not.toMatch(/fonts\.googleapis|\.woff2/);
+    });
+
+    it("login error: announced, has a written title, and is linked to both fields", async () => {
+      const html = await (await get("/login?error=invalid")).text();
+
+      const alert = tag(html, "div", 'role="alert"');
+      expect(alert).toMatch(/id="login-error"/);
+      expect(html).toContain("Sign-in failed");
+      for (const name of ["email", "password"]) {
+        const input = tag(html, "input", `name="${name}"`);
+        expect(input).toMatch(/aria-invalid="true"/);
+        expect(input).toMatch(/aria-describedby="login-error"/);
+      }
+      // An unknown error code shows no alert.
+      expect(await (await get("/login?error=bogus")).text()).not.toContain('role="alert"');
+    });
+
+    it("dashboard: one h1, the sign-out form uses a typed submit button", async () => {
+      const cookie = await signIn(ALICE.email, ALICE.password);
+      const html = await (await get("/dashboard", cookie)).text();
+
+      expect(html.match(/<h1\b/g)).toHaveLength(1);
+      expect(html).toMatch(/<form\b[^>]*action="\/api\/auth\/logout"[^>]*>\s*<button\b[^>]*type="submit"/);
+      expect(html).toContain("Signed in as");
+    });
+  });
+
   it.each([
     ["admin", ADMIN, "Admin", "ADMIN"],
     ["customer", ALICE, "Alice Customer", "CUSTOMER"],

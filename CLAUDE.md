@@ -15,6 +15,12 @@ Spec: `Full Stack Engineer Test Task Mailbox Order Manager (...).pdf` in the rep
 - **Worker** runs as a separate process from the web app.
 - Errors use one shape everywhere: typed domain errors mapped to a consistent JSON error response.
 
+## Frontend: where UI code belongs
+- **Shared style:** `src/app/globals.css` is the only place for design tokens (font, type scale, line heights, colors, 4px spacing, radii, content widths, focus outline). Tailwind's default palettes are cleared, so use token classes (`bg-surface`, `text-ink-muted`, `max-w-page`) and never raw hex values or off-system classes.
+- **Reusable UI:** `src/components/ui` (Button, SubmitButton, FormField, Alert, Badge, Container, Skeleton, EmptyState) and `src/components/icons`. These are presentational only: no data access, auth or business rules. Every button passes an explicit `type`.
+- **Route-specific UI:** in `_components/` beside its page (e.g. `src/app/dashboard/_components`), with `loading.tsx` and layouts in the route folder. Pages fetch through the server layer (`src/server/auth`, services) and pass plain props down.
+- **Client behaviour:** hooks go in `src/hooks`, only when two or more components share the behaviour. Small pure helpers go in `src/lib`, and app constants in `src/config`.
+
 ## Invariants: never break these
 1. **Idempotent order creation.** Submitting the same order again (same idempotency key) returns the existing order. It never creates a duplicate. A DB unique constraint enforces this, not only a check before the insert.
 2. **No double processing.** Two workers running at once must never claim the same PENDING order. Claim atomically in the DB (`SELECT … FOR UPDATE SKIP LOCKED`, or a conditional `UPDATE … WHERE status='PENDING'`), then move the order to PROVISIONING in the same transaction.

@@ -59,8 +59,25 @@ _(to be added)_
 17. **Phase 11's origin check trusted the wrong signals (Phase 11, replaced in Phase 12 at my request).** It allowed requests with no Origin at all, and it compared Origin to `X-Forwarded-Host`/`Host`, which a client or proxy can set. Replaced with an exact comparison against configured `APP_ORIGIN`: Origin first, the Referer origin only if Origin is absent, otherwise reject. Switching on the stricter rule failed 16 of the existing 22 e2e tests, because their POSTs sent no Origin. They were rewritten to send browser headers.
 18. **One mutation tested the wrong thing (Phase 12).** M4 changed `toOrigin` to return a hostname, which broke the *allowed* cases instead of loosening the comparison. Re-run as a hostname-only comparison, the port and scheme tests caught it.
 19. **Claude's dev Prisma cache served a stale client, and Claude prescribed the wrong fix (Phase 3, found in Phase 12, fixed in Phase 13).** `src/server/db.ts` cached one `PrismaClient` on `globalThis` in development. My `next dev` (PID 64781) started at 11:06, and the `Session` model was generated at 11:44. Hot reload re-evaluated the new generated client, but `db.ts` kept handing out the old instance, which had no `session` delegate. Valid logins returned 500 `Cannot read properties of undefined (reading 'create')`, and logouts with a cookie returned 500 on `deleteMany`. The tests never saw it, because each test run starts a fresh process. In Phase 12 Claude told me to restart the dev server. That treated the symptom, and any later schema change would bring the same 500 back. Fix: the dev cache is now keyed by the client class (`src/server/client-cache.ts`). Regenerating the client creates a new class, so the next reload builds a fresh client. The running server healed on hot reload without a restart, and no data was changed.
+20. **Claude's CSS class check reported false passes (Phase 14).** The first script that checked each token class against the built CSS used a `sed` escape that failed (`unterminated s command`). The search pattern became just `.`, so every class reported "ok". Claude noticed the sed errors, redid the check in Python with two known-bad classes as controls (both correctly MISSING), and only then trusted the 44/44 result.
 
 ## Verification results
+
+### Phase 14 (~12:36 PM PKT): login and dashboard UI, design tokens, shared components
+
+No browser was run, as I asked. Responsiveness is handled in the code: the content uses a fluid width up to `max-w-form`/`max-w-page`, the header uses `flex-wrap`, long emails use `break-all`, and the account rows stack on mobile and sit side by side from `sm`.
+
+| Check | Result |
+|---|---|
+| Every token class used by the components appears in the built CSS | ✅ 44/44. Off-system controls `bg-zinc-50` and `text-5xl` produce no CSS (the default palettes are cleared) |
+| No downloaded fonts | ✅ `next/font/google` removed; system stack in `--font-sans`; no `.woff2` or Google Fonts in the build or the login HTML |
+| Contrast (WCAG formula) | ✅ ink 17.7:1, muted 7.7:1 (7.2:1 on canvas), accent 6.7:1, input border 4.8:1, error 5.9:1 |
+| New e2e tests: UI accessibility contract | ✅ 3: label `for`/`id` pairs, autocomplete, `required`, every button typed, no font downloads; error has `role="alert"`, a written title, and `aria-invalid` plus `aria-describedby` on both fields; an unknown error code shows no alert; the dashboard has one h1 and a typed sign-out submit button |
+| Mutation checks on those tests | ✅ M1 label without `htmlFor` → 1 failed; M2 caller `aria-describedby` dropped → 1 failed. Restored, verified with `cmp` |
+| `npm test` | ✅ 103/103 (adds the `cn` unit tests) |
+| `npm run test:e2e` | ✅ 41/41 (existing 38 unchanged, including `>ROLE<`, the email and "Invalid email or password.") |
+| lint / typecheck / build | ✅ |
+| My dev server :3000 | ✅ `/login` 200 with the new `<h1>Sign in</h1>` after hot reload (HTTP only) |
 
 ### Phase 13 (~12:20 PM PKT): valid-login 500 on my running dev app (:3000)
 
@@ -288,5 +305,6 @@ _None yet._
 | 11. Auth security review + fixes | 11:54:27 AM | 12:06:26 PM | ~12 min |
 | 12. APP_ORIGIN origin checks | 12:06:26 PM | 12:15:30 PM | ~9 min |
 | 13. Dev-server login 500 (stale Prisma client) | 12:15:30 PM | 12:21:00 PM | ~6 min |
+| 14. Login + dashboard UI, tokens, shared components | 12:29:39 PM | 12:37:00 PM | ~7 min |
 
-**Total:** 10:30:42 AM → 12:21:00 PM ≈ **1 h 50 min** of the 4 h budget
+**Total:** 10:30:42 AM → 12:37:00 PM ≈ **2 h 06 min** of the 4 h budget (wall clock, including the gaps between prompts)

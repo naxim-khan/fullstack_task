@@ -128,3 +128,17 @@ Result: origin check now compares the full Origin (else the Referer origin) with
 Result: The 500 came from a stale dev Prisma client cached on `globalThis` from before the `Session` model existed. The DB migrations and seed matched the test DB. Fixed by keying the dev client cache by client class (new `src/server/client-cache.ts` + test). Admin and customer login, dashboard and logout were verified on the live :3000 app without a restart. No data changed. 101 unit/integration + 38 e2e passing.
 
 ---
+
+## Prompt 16: ~12:29:39 PM PKT
+
+> give the existing login page and dashboard a consistent design for an internal mailbox order manager. use the existing tailwind setup. start with a light neutral background, white surfaces, dark text, and one professional accent for primary actions and keyboard focus. 
+> use src/app/global.css as the single source for the font family, type scale, line heights, colors, spacing, border radius, and focus styles. use a system sans-serif font so the app builds without downloading fonts. aim for 16px body text, 14px labels and helper text, 24-32 page headings, and a consistent 4px spacing scale. 
+> on the login page, center a compact form with a maximum width around 400px put the product name, "signin" heading, labeled email and password fields, and a full-width submit butotn iand logout actionn a clear reading order keep errors close to the form and make them readable without relying on color alone. on the dashboard, use a compact header with the product name, signed-in idetity, and logout action. give the content a consistent maximum width and let the header wrap comfortably on mobile.
+> extract a resuable button and labeled form field into src/components/ui. preserve native button types, label associations, autocomplete, keyboard navigation, and visible focus. keep route-specific layouts beside their pages. keep authentication in the existing server layer. add a cystom hook only if two components actually share client-side behaviour. 
+> use the existing content. skip decorative cards, placeholder statistics,and new dependencies. add a note claude md explaing where shared style, reusable ui and route specific components belong.
+> stop after the login and dashboard UI. check both screens at mobile and desktop width don't check yourself but ensure they're responsive on code level don't run any browsers checks 
+> also create resuable components in the app like button is using everywhere wo create a global resuable buton with stats for icons texts loading e-t-c empty states also create side bar loadings, sekeltons e-t-c and follow thin ui coding layer concept follow seperation of concerns like put the ui code completely seperately and hooks seperately in a global reusable folder for hooks e-t-c things the other logic must not mix with ui only and put other seperate thing also which people keep seperate in profesisonal project
+
+Result: Design tokens live only in `globals.css` (system font, 14/16/24–30px scale, 4px spacing, neutral palette with a blue accent, a global focus ring). Shared UI in `src/components/ui`, icons in `src/components/icons`, one hook in `src/hooks` (used by both sign-in and sign-out), plus `src/lib/cn` and `src/config/app`. Login and dashboard rebuilt with route `_components` and a dashboard `loading.tsx`. Frontend placement note added to CLAUDE.md. No browser checks. 103 unit/integration + 41 e2e passing, lint, typecheck and build clean. Left unstaged.
+
+---

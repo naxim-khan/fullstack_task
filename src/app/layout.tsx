@@ -1,29 +1,17 @@
 import type { Metadata } from "next";
-import { Geist, Geist_Mono } from "next/font/google";
+import { APP_DESCRIPTION, APP_NAME } from "@/config/app";
 import "./globals.css";
 
-const geistSans = Geist({
-  variable: "--font-geist-sans",
-  subsets: ["latin"],
-});
-
-const geistMono = Geist_Mono({
-  variable: "--font-geist-mono",
-  subsets: ["latin"],
-});
-
+// Fonts, colors and type come from globals.css (system font stack, nothing downloaded).
 export const metadata: Metadata = {
-  title: "Mailbox Order Manager",
-  description: "Order and track pre-warmed Google and Microsoft mailboxes",
+  title: APP_NAME,
+  description: APP_DESCRIPTION,
 };
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
-    <html
-      lang="en"
-      className={`${geistSans.variable} ${geistMono.variable} h-full antialiased`}
-    >
-      <body className="min-h-full flex flex-col bg-zinc-50 text-zinc-900">{children}</body>
+    <html lang="en" className="h-full">
+      <body className="flex min-h-full flex-col">{children}</body>
     </html>
   );
 }

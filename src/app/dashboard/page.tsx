@@ -1,4 +1,7 @@
+import { Container } from "@/components/ui";
 import { requireUser } from "@/server/auth/session";
+import { AccountDetails } from "./_components/account-details";
+import { DashboardHeader } from "./_components/dashboard-header";
 
 // Protected: the user is resolved on the server before anything renders. Signed-out requests get
 // an HTTP redirect to /login.
@@ -8,29 +11,14 @@ export default async function DashboardPage() {
   const user = await requireUser();
 
   return (
-    <main className="mx-auto w-full max-w-3xl flex-1 p-6">
-      <header className="flex items-center justify-between border-b border-zinc-200 pb-4">
-        <h1 className="text-xl font-semibold">Mailbox Order Manager</h1>
-        <form method="post" action="/api/auth/logout">
-          <button
-            type="submit"
-            className="rounded border border-zinc-300 px-3 py-1.5 text-sm hover:bg-zinc-100"
-          >
-            Sign out
-          </button>
-        </form>
-      </header>
-
-      <section className="mt-6 space-y-1" data-testid="signed-in-user">
-        <p className="text-sm text-zinc-600">Signed in as</p>
-        <p className="text-lg font-medium">{user.name}</p>
-        <p className="text-sm">{user.email}</p>
-        <p>
-          <span className="inline-block rounded bg-zinc-100 px-2 py-0.5 text-xs font-semibold tracking-wide">
-            {user.role}
-          </span>
-        </p>
-      </section>
-    </main>
+    <>
+      <DashboardHeader user={user} />
+      <main className="flex-1">
+        <Container className="flex flex-col gap-8 py-8">
+          <h1 className="text-2xl font-semibold sm:text-3xl">Dashboard</h1>
+          <AccountDetails user={user} />
+        </Container>
+      </main>
+    </>
   );
 }
