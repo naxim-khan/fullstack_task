@@ -96,3 +96,35 @@ Result: provider Strategy (`MailboxProvider`, mocked Google/Microsoft with injec
 Result: added 3 mailboxCount regression tests. Before the fix: `true` and `[1]` FAILED (each created an order); `"1"` passed. Fix: replaced `z.coerce.number()` with a preprocess that converts only digit-only strings. After: 3/3 pass; full suite 65/65, lint and typecheck pass. Left unstaged.
 
 ---
+
+## Prompt 12: ~11:41:56 AM PKT
+
+> build login and logout for the seeded admin and customer. verify the stored bcrypt password, use an http-only session cookie, and resolve the user and role on the server. add long page and a protected page showing the signed-in user. test both roles, invalid credentials, signed-out access, and access after logout. stop before building the order screens. run tests, link, typecheck, and a production build. leave everything unstaged and tell me which files changed and what you verified.
+
+Result: DB-backed sessions (migration 3: `sessions`, SHA-256 token hash), bcrypt login with a dummy-hash timing guard, http-only SameSite=Lax cookie (Secure in production), `/login` + protected `/dashboard`, login/logout route handlers (form + JSON), shared JSON error body, `src/proxy.ts` session gate for real 307 redirects under Cache Components. 77 unit+integration and 13 e2e (production build over HTTP) pass; lint, typecheck, build pass. Left unstaged.
+
+---
+
+## Prompt 13: ~11:54:27 AM PKT
+
+> review the login and logout changes before i commit. check token generaiton and storage, server-side expiry, cookies flags, and how the login and logout POSTs handle cross-site requests. verify the role comes from the database and passwords and tokens stay out of logs. fix any concrete gaps and ad a focused test for each fix. run the full suite, link typecheck, and production build. leave everything unstaged. tell me which files changed, what you verified and anyremaining limitation.
+
+Result: review found 5 concrete gaps in Phase 10 auth, all fixed with focused tests: (1) cross-site login/logout accepted, so a Sec-Fetch-Site/Origin guard was added; (2) non-form/bad JSON bodies gave a 500, now rejected as invalid input; (3) `new Date()` during render logged Next.js errors on every page view, so expiry is now checked by the DB clock in UTC; (4) re-login left the old session valid, so sessions now rotate; (5) expired rows were never removed, now deleted on lookup. 92 unit+integration, 22 e2e, lint, typecheck, build pass. Each fix was mutation-checked. Left unstaged.
+
+---
+
+## Prompt 14: ~12:06:26 PM PKT
+
+> finish the login and logout origin checks. use a configured APP_ORIGIN with a localhost example in .env.example. update the .env also compare the full origin against it, falling back to the referer origin if origin is abset. reject requests when neither establishes a match. keep this logic in the shared helper. add focused tests for both routes, including missing origin information and mismatched origin with a matching fowarded host. verify normal browser login and logout still work. leave everything unstaged and tell which files changes and what passeed
+
+Result: origin check now compares the full Origin (else the Referer origin) with configured `APP_ORIGIN`; rejects missing, null, malformed or mismatched values; Host/X-Forwarded-Host/Sec-Fetch-Site no longer trusted. `APP_ORIGIN` added to `.env.example` and `.env`. 18 helper unit tests; 16 new e2e origin tests across both routes (2 allowed + 7 rejected each) plus a normal browser flow for both roles. 99 unit+integration, 38 e2e, lint, typecheck, build pass. Left unstaged.
+
+---
+
+## Prompt 15: ~12:15:30 PM PKT
+
+> reproduce the valid-login 500 on my running dev app at locahost:3000 read the server error and compare the dev database migration and seed status with the passing test setup. fix the confirmed cause while preserving my existing data. then verify both seeded roles can log in, open the dashboard, and logout on the actual dev app. record the cause and result in the worklog. leave everything unstaged and tell me which files changed and what you verified
+
+Result: The 500 came from a stale dev Prisma client cached on `globalThis` from before the `Session` model existed. The DB migrations and seed matched the test DB. Fixed by keying the dev client cache by client class (new `src/server/client-cache.ts` + test). Admin and customer login, dashboard and logout were verified on the live :3000 app without a restart. No data changed. 101 unit/integration + 38 e2e passing.
+
+---

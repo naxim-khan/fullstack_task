@@ -17,7 +17,8 @@
     "test:watch": "vitest",
     "test:unit": "vitest run --project unit",
     "test:integration": "vitest run --project integration",
-    "worker": "tsx src/worker/main.ts"
+    "worker": "tsx src/worker/main.ts",
+    "test:e2e": "next build && vitest run -c vitest.e2e.config.mts"
   },
   "dependencies": {
     "@prisma/adapter-pg": "^7.10.1",

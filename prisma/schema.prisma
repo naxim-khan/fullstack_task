@@ -40,6 +40,7 @@ model User {
 
   orders       Order[]
   auditEntries AuditEntry[]
+  sessions     Session[]
 
   @@map("users")
 }
@@ -115,4 +116,19 @@ model AuditEntry {
 
   @@index([orderId, createdAt])
   @@map("audit_entries")
+}
+
+/// Server-side login session. The cookie holds a random token. Only its SHA-256 hash is stored,
+/// so a database leak does not expose usable session cookies. Deleting the row logs the user out.
+model Session {
+  id        String   @id @default(uuid()) @db.Uuid
+  userId    String   @map("user_id") @db.Uuid
+  tokenHash String   @unique @map("token_hash")
+  expiresAt DateTime @map("expires_at")
+  createdAt DateTime @default(now()) @map("created_at")
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@map("sessions")
 }

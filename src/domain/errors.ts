@@ -4,6 +4,8 @@
  */
 export type DomainErrorCode =
   | "VALIDATION_FAILED"
+  | "INVALID_CREDENTIALS"
+  | "UNAUTHENTICATED"
   | "FORBIDDEN"
   | "NOT_FOUND"
   | "IDEMPOTENCY_CONFLICT"
@@ -24,6 +26,25 @@ export class ValidationError extends DomainError {
   constructor(readonly issues: readonly FieldIssue[]) {
     super("Input validation failed");
     this.name = "ValidationError";
+  }
+}
+
+/** Wrong email or password. Deliberately does not say which. */
+export class InvalidCredentialsError extends DomainError {
+  readonly code = "INVALID_CREDENTIALS";
+
+  constructor() {
+    super("Invalid email or password");
+    this.name = "InvalidCredentialsError";
+  }
+}
+
+export class UnauthenticatedError extends DomainError {
+  readonly code = "UNAUTHENTICATED";
+
+  constructor(message = "Sign in required") {
+    super(message);
+    this.name = "UnauthenticatedError";
   }
 }
 

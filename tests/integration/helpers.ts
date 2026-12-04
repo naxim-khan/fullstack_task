@@ -14,7 +14,7 @@ import { databaseName } from "./test-db";
 export async function resetDatabase(): Promise<{ alice: Actor; bob: Actor; admin: Actor }> {
   expect(databaseName(process.env.DATABASE_URL ?? "")).toMatch(/_test$/);
   await prisma.$executeRawUnsafe(
-    'TRUNCATE TABLE "audit_entries", "mailboxes", "orders", "users" RESTART IDENTITY CASCADE',
+    'TRUNCATE TABLE "sessions", "audit_entries", "mailboxes", "orders", "users" RESTART IDENTITY CASCADE',
   );
   const mk = (email: string, role: "ADMIN" | "CUSTOMER") =>
     prisma.user.create({ data: { email, name: email, role, passwordHash: "x" } });

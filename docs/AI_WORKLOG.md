@@ -41,7 +41,132 @@ _(to be added)_
 
 10. **`z.coerce.number()` accepted booleans and arrays (Phase 7, found in Phase 9).** Claude used coercion so form strings like `"5"` would work. But coercion calls `Number(value)`, and `Number(true)` and `Number([1])` are both `1`, so `mailboxCount: true` or `[1]` created a real 1-mailbox order. My earlier validation tests only tried numbers and non-numeric strings, so they missed it. Fix: `z.preprocess` that converts only digit-only strings, followed by a strict `z.number()`.
 
+11. **Signed-out redirect was a 200, not a 307 (Phase 10).** Claude assumed `export const instant = false` plus `redirect()` in the page would give an HTTP redirect. With `cacheComponents` the production server still sent the prerendered shell with `200` and `x-nextjs-postponed: 1`, and the redirect only arrived in the stream (`NEXT_REDIRECT;replace;/login;307`). The dashboard content was never rendered, but non-JS clients saw a blank 200. The e2e tests caught it (5 failed). Fix: `src/proxy.ts` resolves the session against the DB before rendering and returns a real 307; pages keep `requireUser()` as a second check. `cacheComponents` stays on.
+12. **Claude staged files against my instruction (Phase 10).** It removed the unused starter SVGs with `git rm --cached`, which staged 5 deletions. I had asked for everything to stay unstaged. Claude noticed and ran `git restore --staged public/`. Afterwards `git diff --cached` was empty.
+13. **Leftover debug server (Phase 10).** A manual `next start -p 3101` used to inspect the 200 response kept running, because `pkill -f` did not match it. Claude found it on the port check, killed the PID, and confirmed ports 3100/3101 free.
+
+14. **The Phase 10 auth had five gaps that the review found (Phase 10, found in Phase 11).** I probed the production build with curl:
+   - a cross-site form POST (`Origin: https://evil.example`, `Sec-Fetch-Site: cross-site`) logged in and got a cookie (login CSRF);
+   - a cross-site logout was processed;
+   - a `text/plain` login body returned 500;
+   - every `/login` and `/dashboard` render logged `Route "/login": Next.js encountered the unstable value new Date()`, from the `now = new Date()` default in session lookup;
+   - after re-login the old cookie still worked (200);
+   - expired session rows were never deleted.
+   All fixed and each covered by a test (see Phase 11 table).
+15. **Claude's mutation script left deliberate bugs in the source (Phase 11).** It ran in zsh, which does not word-split `$FILES`, so the backups were never written and each "restore" failed silently. The seven mutations stacked up in four files, and only M1's result was valid. Claude noticed from the `cp`/`cmp` errors, reversed each mutation by exact string, grepped for leftover markers (none), re-ran the auth integration and e2e suites on the restored code (16/16, 22/22), then redid the mutations as a bash script with per-file backups and a `cmp` check after each restore.
+16. **A mutation that didn't test anything (Phase 11).** `void new Date()` was removed by the production minifier, so M5 "passed". Re-run with a used value (`if (new Date().getTime() < 0)`), it was caught (6 "unstable value" log lines, log test failed).
+
+17. **Phase 11's origin check trusted the wrong signals (Phase 11, replaced in Phase 12 at my request).** It allowed requests with no Origin at all, and it compared Origin to `X-Forwarded-Host`/`Host`, which a client or proxy can set. Replaced with an exact comparison against configured `APP_ORIGIN`: Origin first, the Referer origin only if Origin is absent, otherwise reject. Switching on the stricter rule failed 16 of the existing 22 e2e tests, because their POSTs sent no Origin. They were rewritten to send browser headers.
+18. **One mutation tested the wrong thing (Phase 12).** M4 changed `toOrigin` to return a hostname, which broke the *allowed* cases instead of loosening the comparison. Re-run as a hostname-only comparison, the port and scheme tests caught it.
+19. **Claude's dev Prisma cache served a stale client, and Claude prescribed the wrong fix (Phase 3, found in Phase 12, fixed in Phase 13).** `src/server/db.ts` cached one `PrismaClient` on `globalThis` in development. My `next dev` (PID 64781) started at 11:06, and the `Session` model was generated at 11:44. Hot reload re-evaluated the new generated client, but `db.ts` kept handing out the old instance, which had no `session` delegate. Valid logins returned 500 `Cannot read properties of undefined (reading 'create')`, and logouts with a cookie returned 500 on `deleteMany`. The tests never saw it, because each test run starts a fresh process. In Phase 12 Claude told me to restart the dev server. That treated the symptom, and any later schema change would bring the same 500 back. Fix: the dev cache is now keyed by the client class (`src/server/client-cache.ts`). Regenerating the client creates a new class, so the next reload builds a fresh client. The running server healed on hot reload without a restart, and no data was changed.
+
 ## Verification results
+
+### Phase 13 (~12:20 PM PKT): valid-login 500 on my running dev app (:3000)
+
+| Check | Result |
+|---|---|
+| Reproduce on :3000 (PID 64781, not restarted) | ❌→ admin and alice valid login: **500** `Cannot read properties of undefined (reading 'create')` in `.next/dev/logs/next-development.log`; logout with a cookie: 500 on `deleteMany` |
+| Narrow it down | Wrong password and unknown email → 303 `/login?error=invalid`, with no server error. `/dashboard` with a cookie (raw-SQL session lookup) → 307, with no error. Only `db.session.*` calls failed, so the client in use had no `session` delegate |
+| Dev DB vs test DB | Identical: the same 3 migrations, all finished; the same tables and mailbox columns; the same 3 seeded users and roles with bcrypt hashes. `prisma migrate status`: up to date. `migrate diff`: empty. Dev rows before the fix: users 3, orders 0, mailboxes 0, audit 0, sessions 0 |
+| Cause | The dev server started 11:06:42; the `Session` client was generated 11:44:04; `db.ts` reused the pre-`Session` instance cached on `globalThis` (mistake 19) |
+| Fix | `src/server/client-cache.ts` (cache keyed by client class) and `src/server/db.ts`. No schema, migration, seed or data change |
+| New unit tests | ✅ 2: an unchanged class reuses its instance; a regenerated class gets a fresh one |
+| Live :3000 after hot reload (same PID) | ✅ admin, alice, bob: login → 303 `/dashboard` with an HttpOnly, SameSite=Lax cookie; `/dashboard` → 200 with name, email and role (ADMIN or CUSTOMER); logout → 303 `/login` with `Max-Age=0`; `/dashboard` with the old cookie → 307 `/login`; that user's session rows → 0. 0 server errors logged |
+| Dev data after | users 3, orders 0, mailboxes 0, audit 0, sessions 0 (I deleted one admin session row that my own probe had left behind at 12:16:50) |
+| `npm test` | ✅ 101/101 (7 files) |
+| `npm run test:e2e` (build + `next start` :3100) | ✅ 38/38 |
+| lint / typecheck | ✅ clean / exit 0 |
+| Staged files, stray servers | ✅ 0 staged; only my `next dev` on :3000 is running |
+
+### Phase 12 (~12:12 PM PKT): APP_ORIGIN origin checks
+
+Rule (in `src/server/http/same-origin.ts`, used by both routes): Origin present → must equal `APP_ORIGIN` exactly (no fallback). Origin absent → the Referer's origin must equal it. Neither → reject. `APP_ORIGIN` missing or invalid → throws (fail closed).
+
+| Check | Result |
+|---|---|
+| Helper unit tests | ✅ 18 (2 allowed, 13 rejected incl. missing info, mismatched Origin + matching X-Forwarded-Host, mismatched Origin + matching Referer, other port/scheme/subdomain, "null", malformed/non-http Referer; config normalization and fail-closed) |
+| Existing e2e under the new rule, before updating the tests | ❌ 16 failed / 6 passed (POSTs sent no Origin) |
+| e2e after updating the tests | ✅ 38/38 |
+| Login route, 2 allowed + 7 rejected cases | ✅ rejected → 403 `FORBIDDEN`, no cookie, session count unchanged |
+| Logout route, 2 allowed + 7 rejected cases | ✅ rejected → 403, session row kept, dashboard still 200 |
+| Normal browser flow (Origin, Referer, Sec-Fetch-*, UA), admin and customer | ✅ login 303 → dashboard 200 → logout 303 → dashboard 307 |
+| Mutations: Referer fallback on mismatch / trust X-Forwarded-Host / allow missing / hostname-only compare / logout skips check | ✅ caught by 6 / 1 / 2 / 2 / 7 tests; all restored and `cmp`-verified |
+| My dev server on :3005 | ⚠️ not run: Next 16 refused a second dev server for this directory (my `next dev` on :3000, PID 64781, was running) |
+| Smoke test on my running dev server :3000 (`.env` APP_ORIGIN) | ✅ no Origin → 403; Origin `http://127.0.0.1:3000` → 403. ⚠️ Valid browser login → **500** `Cannot read properties of undefined (reading 'create')`: that server started 11:06, before the `Session` model was generated (11:44), and `src/server/db.ts` keeps the old Prisma client on `globalThis` across hot reloads. Fix: restart `npm run dev`. _(Later corrected: a restart was not the fix. See mistake 19 and Phase 13.)_ |
+| `npm test` / lint / typecheck / build | ✅ 99 / ✅ / ✅ / ✅ |
+
+### Phase 11 (~12:02 PM PKT): auth review
+
+Review checklist:
+
+| Area | Finding | Action |
+|---|---|---|
+| Token generation | 32 bytes from `crypto.randomBytes`, base64url | OK, no change |
+| Token storage | only `sha256(token)` in `sessions.token_hash` (unique) | OK, no change |
+| Server-side expiry | checked in JS with `new Date()` during render → Next.js error on every view; expired rows kept | **Fixed:** `expires_at > (now() AT TIME ZONE 'UTC')` in SQL; expired row deleted on lookup |
+| Cookie flags | `HttpOnly; SameSite=Lax; Path=/; Expires`; `Secure` in production; cleared with `Max-Age=0` on logout | OK, no change |
+| Cross-site POSTs | login and logout accepted any origin | **Fixed:** `isSameOriginRequest` (Sec-Fetch-Site, then Origin vs Host); 403 `FORBIDDEN`, nothing changed |
+| Malformed bodies | `text/plain`, bad multipart → 500 | **Fixed:** parse failure → invalid input (303 to error / 400 JSON) |
+| Session fixation / stale sessions | old cookie still valid after re-login | **Fixed:** login revokes the browser's previous session in the same transaction |
+| Role source | `users.role` joined on every lookup; never in the cookie | OK; existing test (role change applies on the next request) |
+| Logs | only `console.error(err)` for unexpected errors; nothing logs bodies, cookies or tokens | OK; new e2e test asserts the server log has no passwords, tokens, token hashes or errors |
+
+Mutation checks (each isolated, file restored and `cmp`-verified):
+
+| Mutation | Caught by |
+|---|---|
+| M1 login without origin check | ✅ 2 e2e (cross-site login, both header variants) |
+| M2 logout without origin check | ✅ 1 e2e (cross-site logout) |
+| M3 body parse errors not caught | ✅ 3 e2e (text/plain, multipart, bad JSON) + log test |
+| M4 no session rotation | ✅ 1 e2e (re-login) |
+| M5 JS clock read during render | ✅ log test (6 "unstable value" lines) |
+| M6 naive `now()` (TimeZone-dependent) | ✅ 1 integration (`SET LOCAL TIME ZONE 'Asia/Karachi'`) |
+| M7 expired row not deleted | ✅ 1 integration |
+
+| Check | Result |
+|---|---|
+| `npm test` (unit + integration) | ✅ 6 files, 92 tests |
+| `npm run test:e2e` | ✅ 22/22 |
+| Lint / typecheck / production build | ✅ / ✅ / ✅ |
+| e2e server log: errors or seeded passwords | ✅ 0 matches |
+| Nothing staged; no test servers left | ✅ |
+
+### Phase 10 (~11:49 AM PKT): login, logout, sessions, protected page
+
+Service-level (`tests/integration/auth.test.ts`, PostgreSQL), all ✅:
+- Admin and customer log in; the user and role resolve from the session token; no password hash in the returned user.
+- Only `sha256(token)` is stored; the raw token is not in the DB.
+- Wrong password, unknown email, another user's password, wrong-case password: all the same `InvalidCredentialsError`, and no session row is created.
+- Missing fields give a `ValidationError`. Missing, unknown or expired tokens give `null`.
+- Logout deletes only that session and is safe to repeat. A role change in the DB applies on the next request.
+
+HTTP e2e against the production build (`npm run test:e2e` = `next build` + `next start` on the test DB, seeded by `prisma/seed.ts`):
+
+| Case | Before proxy fix | After |
+|---|---|---|
+| Signed-out `GET /dashboard` → 307 `/login` | ❌ 200 (streamed redirect) | ✅ |
+| Tampered cookie → 307 `/login` | ❌ 200 | ✅ |
+| Signed-in `GET /login` → 307 `/dashboard` | ❌ 200 | ✅ |
+| Logout: 303, cookie cleared (`Max-Age=0`), session row deleted, old cookie → 307 | ❌ replay got 200 | ✅ |
+| Logout one session keeps the other | ❌ | ✅ |
+| Admin and customer form login: 303, `HttpOnly`, `SameSite=lax`, `Secure`, `Path=/`, `Expires`; dashboard shows name, email, role | ✅ | ✅ |
+| Wrong password / unknown email / empty password: 303 `/login?error=invalid`, no cookie, error shown | ✅ | ✅ |
+| JSON: 401 `INVALID_CREDENTIALS`, 400 `VALIDATION_FAILED` with field issues, 200 `{ user }` | ✅ | ✅ |
+| Root `/`: signed out → `/login`, signed in → `/dashboard` | n/a | ✅ |
+
+Before: `5 failed | 8 passed (13)`. After: `13 passed (13)`.
+
+| Check | Result |
+|---|---|
+| Mutation: proxy checks cookie presence only | ✅ caught (3 e2e failed: tampered cookie, replay after logout, multi-session) |
+| Mutation: cookie `httpOnly: false` | ✅ caught (2 e2e failed) |
+| `npm test` (unit + integration) | ✅ 5 files, 77 tests |
+| `npm run test:e2e` | ✅ 13/13 |
+| Lint / typecheck / production build | ✅ / ✅ / ✅ (`ƒ Proxy (Middleware)` listed) |
+| Migrations | ✅ 3 found, up to date |
+| Dev DB untouched | ✅ users 3, orders 0, sessions 0 |
+| Nothing staged | ✅ `git diff --cached` empty |
 
 ### Phase 9 (~11:37 AM PKT): mailboxCount type regressions
 
@@ -158,6 +283,10 @@ _None yet._
 | 6. Order state machine + unit tests | 11:06:40 AM | 11:14:16 AM | ~8 min |
 | 7. Order creation service + PostgreSQL integration tests | 11:14:16 AM | 11:23:37 AM | ~9 min |
 | 8. Providers, worker, retry + worker tests | 11:23:37 AM | 11:36:55 AM | ~13 min |
-| 9. mailboxCount type regressions | 11:36:55 AM | _in progress_ | _n/a_ |
+| 9. mailboxCount type regressions | 11:36:55 AM | 11:41:56 AM | ~5 min |
+| 10. Login/logout, sessions, protected page + e2e | 11:41:56 AM | 11:54:27 AM | ~13 min |
+| 11. Auth security review + fixes | 11:54:27 AM | 12:06:26 PM | ~12 min |
+| 12. APP_ORIGIN origin checks | 12:06:26 PM | 12:15:30 PM | ~9 min |
+| 13. Dev-server login 500 (stale Prisma client) | 12:15:30 PM | 12:21:00 PM | ~6 min |
 
-**Total:** _in progress_
+**Total:** 10:30:42 AM → 12:21:00 PM ≈ **1 h 50 min** of the 4 h budget
