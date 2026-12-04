@@ -32,5 +32,6 @@ Spec: `Full Stack Engineer Test Task Mailbox Order Manager (...).pdf` in the rep
 ## Workflow
 - **Make small, meaningful commits**, one concern each. Never make one giant commit.
 - **Keep `docs/AI_WORKLOG.md` up to date as you go:** the actual prompts used, the times Claude was wrong and how it was fixed, the manual edits, and the time spent per phase with a running total.
+- **Log every user prompt in `docs/PROMPTS.md`.** Do this at the start of each turn, before any other work. Paste the prompt word for word, typos included, with the current PKT time from `TZ=Asia/Karachi date`. Number the prompts in order, add a one-line result, and never edit or delete earlier entries.
 - `docs/ARCHITECTURE.md` names each pattern, where it lives, why it was chosen and one rejected alternative.
 - Priority if time runs short: order creation and the state machine, then the provider and worker, then the admin list with retry and audit log, then the customer views, then tests. At 4 hours, stop and list what is unfinished.
