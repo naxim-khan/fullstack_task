@@ -121,7 +121,7 @@ describe("listOrders: keyset pagination", () => {
   });
 
   it("empty list: no orders and no cursor", async () => {
-    expect(await listOrders(alice, {})).toEqual({ orders: [], nextCursor: null });
+    expect(await listOrders(alice, {})).toEqual({ orders: [], nextCursor: null, prevCursor: null, filters: {} });
   });
 
   it("rejects a malformed or tampered cursor", async () => {
@@ -136,6 +136,9 @@ describe("order list indexes", () => {
     // Realistic shape: many orders overall, one customer owning a small share (1% here). Then
     // walking the global time index and filtering by customer is clearly worse than the
     // per-customer index.
+    // Neither filter alone is selective (half the orders are FAILED; 4% are Google), so only the
+    // combined index avoids reading and discarding rows. With a rare status, PostgreSQL would
+    // rightly pick (status, created_at, id) instead.
     await prisma.$executeRawUnsafe(`
       INSERT INTO orders (id, customer_id, idempotency_key, domain, provider, mailbox_count, status, created_at, updated_at)
       SELECT gen_random_uuid(), (CASE WHEN g % 100 = 0 THEN $1 ELSE $2 END)::uuid, 'bulk-' || g, 'bulk' || g || '.example.com',
@@ -159,5 +162,118 @@ describe("order list indexes", () => {
       "EXPLAIN SELECT id FROM orders ORDER BY created_at DESC, id DESC LIMIT 21",
     );
     expect(adminPlan.map((r) => r["QUERY PLAN"]).join("\n")).toContain("orders_created_at_id_idx");
+  });
+});
+
+describe("listOrders: filters and two-way paging", () => {
+  /** 120 orders over every status × provider combination; many share one timestamp. */
+  async function seedMixed(): Promise<void> {
+    const others = ["PENDING", "PROVISIONING", "ACTIVE"] as const;
+    const providers = ["GOOGLE", "MICROSOFT"] as const;
+    await prisma.order.createMany({
+      data: Array.from({ length: 120 }, (_, i) => ({
+        customerId: i % 3 === 0 ? bob.userId : alice.userId,
+        idempotencyKey: `mixed-${i}`,
+        domain: `mixed${i}.example.com`,
+        provider: providers[i % 2]!,
+        // Half of each provider's orders are FAILED (30 each), the rest spread over the others.
+        status: i % 4 < 2 ? "FAILED" : others[Math.floor(i / 4) % 3]!,
+        mailboxCount: 1,
+        // Groups of 10 share a timestamp, so page boundaries fall inside ties.
+        createdAt: new Date(Date.UTC(2026, 11, 4, 8, Math.floor(i / 10))),
+      })),
+    });
+  }
+
+  async function walk(actor: Actor, query: Record<string, string>) {
+    const pages: OrderListItem[][] = [];
+    const cursors: (string | null)[] = [];
+    let cursor: string | undefined;
+    for (let guard = 0; guard < 20; guard++) {
+      const page = await listOrders(actor, { ...query, ...(cursor && { cursor }) });
+      pages.push(page.orders);
+      cursors.push(page.prevCursor);
+      if (!page.nextCursor) return { pages, prevCursors: cursors };
+      cursor = page.nextCursor;
+    }
+    throw new Error("did not terminate");
+  }
+
+  it("status + provider combine (AND) across pages: exactly the matching rows, once each, in order", async () => {
+    await seedMixed();
+    const expected = await prisma.order.findMany({
+      where: { status: "FAILED", provider: "GOOGLE" },
+      orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+      select: { id: true },
+    });
+    expect(expected.length).toBe(30); // spans two pages
+
+    const { pages } = await walk(admin, { status: "failed", provider: "google" });
+    expect(pages.map((p) => p.length)).toEqual([20, 10]);
+    const listed = pages.flat();
+    expect(listed.every((o) => o.status === "FAILED" && o.provider === "GOOGLE")).toBe(true);
+    expect(listed.map((o) => o.id)).toEqual(expected.map((o) => o.id));
+  });
+
+  it("each filter alone, and a customer's filtered list stays scoped to them", async () => {
+    await seedMixed();
+    const byStatus = (await walk(admin, { status: "active" })).pages.flat();
+    expect(byStatus).toHaveLength(await prisma.order.count({ where: { status: "ACTIVE" } }));
+    expect(byStatus.length).toBeGreaterThan(0);
+    expect(byStatus.every((o) => o.status === "ACTIVE")).toBe(true);
+
+    const byProvider = (await walk(admin, { provider: "microsoft" })).pages.flat();
+    expect(byProvider).toHaveLength(60);
+    expect(byProvider.every((o) => o.provider === "MICROSOFT")).toBe(true);
+
+    const bobsFailed = (await walk(bob, { status: "failed" })).pages.flat();
+    expect(bobsFailed.length).toBeGreaterThan(0);
+    expect(bobsFailed.every((o) => o.customerEmail === "bob@test.local" && o.status === "FAILED")).toBe(true);
+  });
+
+  it("Previous returns exactly the page before, with filters, through tied timestamps", async () => {
+    await seedMixed();
+    const query = { provider: "google" }; // 60 rows → pages of 20/20/20
+    const p1 = await listOrders(admin, query);
+    expect(p1.prevCursor).toBeNull();
+    const p2 = await listOrders(admin, { ...query, cursor: p1.nextCursor! });
+    const p3 = await listOrders(admin, { ...query, cursor: p2.nextCursor! });
+    expect(p3.nextCursor).toBeNull();
+
+    const back2 = await listOrders(admin, { ...query, cursor: p3.prevCursor! });
+    expect(back2.orders.map((o) => o.id)).toEqual(p2.orders.map((o) => o.id));
+    const back1 = await listOrders(admin, { ...query, cursor: back2.prevCursor! });
+    expect(back1.orders.map((o) => o.id)).toEqual(p1.orders.map((o) => o.id));
+    expect(back1.prevCursor).toBeNull(); // back at the newest page
+    expect(back1.nextCursor).not.toBeNull();
+  });
+
+  it("filters are validated: unknown values are a ValidationError", async () => {
+    await expect(listOrders(admin, { status: "deleted" })).rejects.toBeInstanceOf(ValidationError);
+    await expect(listOrders(admin, { provider: "yahoo" })).rejects.toBeInstanceOf(ValidationError);
+  });
+
+  it("PostgreSQL uses the (provider, status, created_at DESC, id DESC) index for combined filters", async () => {
+    // Neither filter alone is selective (half the orders are FAILED; 4% are Google), so only the
+    // combined index avoids reading and discarding rows. With a rare status, PostgreSQL would
+    // rightly pick (status, created_at, id) instead.
+    await prisma.$executeRawUnsafe(`
+      INSERT INTO orders (id, customer_id, idempotency_key, domain, provider, mailbox_count, status, created_at, updated_at)
+      SELECT gen_random_uuid(), $1::uuid, 'bulk-' || g, 'bulk' || g || '.example.com',
+             (CASE WHEN g % 50 < 2 THEN 'GOOGLE' ELSE 'MICROSOFT' END)::"Provider", 1,
+             (CASE WHEN g % 2 = 0 THEN 'FAILED' ELSE 'ACTIVE' END)::"OrderStatus",
+             timestamp '2026-01-01' + g * interval '1 second', now()
+      FROM generate_series(1, 20000) AS g`, alice.userId);
+    await prisma.$executeRawUnsafe("ANALYZE orders");
+
+    const plan = await prisma.$queryRawUnsafe<{ "QUERY PLAN": string }[]>(
+      `EXPLAIN SELECT id FROM orders WHERE provider = 'GOOGLE' AND status = 'FAILED'
+         AND created_at <= $1::timestamp AND (created_at < $1::timestamp OR (created_at = $1::timestamp AND id < $2::uuid))
+       ORDER BY created_at DESC, id DESC LIMIT 21`,
+      "2026-01-01 05:00:00", "00000000-0000-0000-0000-000000000000",
+    );
+    const text = plan.map((r) => r["QUERY PLAN"]).join("\n");
+    expect(text).toContain("orders_provider_status_created_at_id_idx");
+    expect(text).not.toMatch(/Seq Scan|Sort/);
   });
 });

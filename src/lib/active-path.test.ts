@@ -13,8 +13,9 @@ describe("isActivePath", () => {
     expect(isActivePath(pathname, href)).toBe(expected);
   });
 
-  it("exact links are not active on nested pages", () => {
-    expect(isActivePath("/orders/new", "/orders", true)).toBe(false);
-    expect(isActivePath("/orders", "/orders", true)).toBe(true);
+  it("`except` hands nested paths to another link; other nested pages stay active", () => {
+    expect(isActivePath("/orders/new", "/orders", ["/orders/new"])).toBe(false);
+    expect(isActivePath("/orders", "/orders", ["/orders/new"])).toBe(true);
+    expect(isActivePath("/orders/0f8fad5b", "/orders", ["/orders/new"])).toBe(true);
   });
 });

@@ -2,11 +2,24 @@
  * Order use cases. Owns authorization, validation and transactions. It talks to the database only
  * through repositories.
  */
-import { Prisma, type Order, type OrderStatus, type PrismaClient, type Provider } from "@/generated/prisma/client";
+import {
+  Prisma,
+  type MailboxStatus,
+  type Order,
+  type OrderStatus,
+  type PrismaClient,
+  type Provider,
+} from "@/generated/prisma/client";
 import type { Actor } from "@/domain/actor";
 import { ForbiddenError, IdempotencyConflictError, NotFoundError } from "@/domain/errors";
 import { assertTransition } from "@/domain/order/order-state-machine";
-import { encodeOrderCursor, ORDERS_PAGE_SIZE, parseListOrdersQuery } from "@/domain/order/order-list";
+import {
+  encodeOrderCursor,
+  isOrderId,
+  ORDERS_PAGE_SIZE,
+  parseListOrdersQuery,
+  type OrderFilters,
+} from "@/domain/order/order-list";
 import {
   buildMailboxAddresses,
   parseCreateOrderInput,
@@ -17,6 +30,7 @@ import {
   findOrderByCustomerAndKey,
   insertAuditEntry,
   insertMailboxes,
+  findOrderDetail,
   insertOrder,
   listOrdersPage,
   lockOrderById,
@@ -88,6 +102,7 @@ export async function retryOrder(
   db: PrismaClient = prisma,
 ): Promise<Order> {
   if (actor.role !== "ADMIN") throw new ForbiddenError("Only admins can retry orders");
+  if (!isOrderId(orderId)) throw new NotFoundError("Order not found");
 
   return db.$transaction(async (tx) => {
     const order = await lockOrderById(tx, orderId);
@@ -129,8 +144,12 @@ export interface OrderListItem {
 
 export interface OrderPage {
   orders: OrderListItem[];
-  /** Opaque cursor for the next page, or null on the last page. */
+  /** Opaque cursor for older orders, or null when this is the oldest page. */
   nextCursor: string | null;
+  /** Opaque cursor for newer orders, or null when this is the newest page. */
+  prevCursor: string | null;
+  /** The validated filters this page was built with, for building links. */
+  filters: OrderFilters;
 }
 
 export function toOrderListItem({
@@ -141,22 +160,92 @@ export function toOrderListItem({
 }
 
 /**
- * One page of orders, newest first (ORDERS_PAGE_SIZE per page). A customer only ever gets their
- * own orders: the scope comes from the authenticated actor, never from input. An admin gets
- * every order. `rawQuery` holds untrusted URL params; a bad cursor is a ValidationError. A
- * cursor copied from another customer's list only sets a position, never the scope.
+ * One page of orders, newest first (ORDERS_PAGE_SIZE per page), optionally filtered by status
+ * and provider. A customer only ever gets their own orders: the scope comes from the
+ * authenticated actor, never from input. An admin gets every order. `rawQuery` holds untrusted
+ * URL params (cursor, status, provider); anything invalid is a ValidationError. A cursor copied
+ * from another list only sets a position, never the scope or the filters.
  */
 export async function listOrders(actor: Actor, rawQuery: unknown, db: PrismaClient = prisma): Promise<OrderPage> {
-  const { cursor } = parseListOrdersQuery(rawQuery);
+  const { cursor, filters } = parseListOrdersQuery(rawQuery);
   const customerId = actor.role === "ADMIN" ? undefined : actor.userId;
 
-  // One extra row tells us whether a next page exists, without a COUNT query.
-  const rows = await listOrdersPage(db, { customerId, cursor, take: ORDERS_PAGE_SIZE + 1 });
+  // One extra row says whether more rows exist in the direction we read, without a COUNT.
+  const rows = await listOrdersPage(db, { customerId, filters, cursor, take: ORDERS_PAGE_SIZE + 1 });
+  const more = rows.length > ORDERS_PAGE_SIZE;
+  const backwards = cursor?.direction === "prev";
   const page = rows.slice(0, ORDERS_PAGE_SIZE).map(toOrderListItem);
+  if (backwards) page.reverse();
+
+  const first = page[0];
   const last = page.at(-1);
+  // Forwards: newer rows exist if we came from a cursor. Backwards: older rows exist (the page we
+  // came from), and newer ones exist if the backward read found an extra row.
+  const hasNewer = backwards ? more : cursor !== undefined;
+  const hasOlder = backwards ? cursor !== undefined : more;
 
   return {
     orders: page,
-    nextCursor: rows.length > ORDERS_PAGE_SIZE && last ? encodeOrderCursor(last) : null,
+    nextCursor: hasOlder && last ? encodeOrderCursor({ ...last, direction: "next" }) : null,
+    prevCursor: hasNewer && first ? encodeOrderCursor({ ...first, direction: "prev" }) : null,
+    filters,
+  };
+}
+
+export interface OrderDetail {
+  id: string;
+  domain: string;
+  provider: Provider;
+  mailboxCount: number;
+  status: OrderStatus;
+  attempts: number;
+  lastError: string | null;
+  createdAt: Date;
+  updatedAt: Date;
+  customerEmail: string;
+  mailboxes: {
+    id: string;
+    address: string;
+    status: MailboxStatus;
+    attempts: number;
+    error: string | null;
+    provisionedAt: Date | null;
+  }[];
+  auditEntries: {
+    id: string;
+    fromStatus: OrderStatus | null;
+    toStatus: OrderStatus;
+    actor: string;
+    actorEmail: string | null;
+    reason: string | null;
+    createdAt: Date;
+  }[];
+}
+
+/**
+ * One order with its mailboxes and chronological audit history. Admins can open any order; a
+ * customer only their own. Someone else's order, a missing order and a malformed id all give
+ * the same NotFoundError, so a customer cannot even probe whether another order exists.
+ */
+export async function getOrderDetail(actor: Actor, rawId: unknown, db: PrismaClient = prisma): Promise<OrderDetail> {
+  if (!isOrderId(rawId)) throw new NotFoundError("Order not found");
+  const order = await findOrderDetail(db, rawId);
+  if (!order || (actor.role !== "ADMIN" && order.customerId !== actor.userId)) {
+    throw new NotFoundError("Order not found");
+  }
+
+  return {
+    id: order.id,
+    domain: order.domain,
+    provider: order.provider,
+    mailboxCount: order.mailboxCount,
+    status: order.status,
+    attempts: order.attempts,
+    lastError: order.lastError,
+    createdAt: order.createdAt,
+    updatedAt: order.updatedAt,
+    customerEmail: order.customer.email,
+    mailboxes: order.mailboxes,
+    auditEntries: order.auditEntries.map(({ actorUser, ...entry }) => ({ ...entry, actorEmail: actorUser?.email ?? null })),
   };
 }

@@ -184,3 +184,20 @@ Result: shadcn-style shell built in-project (nothing installed): a collapsible i
 Result: My orders (`/orders`, admin: all orders) and a create-order form (`/orders/new`, server action with field errors, kept values and the same idempotency key on retry), plus `GET/POST /api/orders`. Keyset pagination of 20 sorted in PostgreSQL by (created_at DESC, id DESC), with a zod-validated opaque cursor. Two new indexes added by migration (`orders_customer_id_created_at_id_idx`, `orders_created_at_id_idx`), with an EXPLAIN test showing they are used. Loading skeletons, empty states, error states and toasts throughout. 169 unit/integration + 59 e2e, lint, typecheck and build pass. Not committed.
 
 ---
+
+## Prompt 22: ~1:20:36 PM PKT
+
+> extend the existing orders screens to finish the admin and detail flows. add one shared order detail page showing each mailbox status and the chronological audit history. link to it from the list. customers can open only their own orders, and admins can open any order. 
+> on all orders add stauts and provider filters that work together in postgressql validate them with zod, reset the cursor when filters change, and preserve the filters when paging. add previous to the shared cursor pagination. for failed orders, wire an admin only retry button to the existing retry service and show the updated status and audit entry.
+
+Result: Shared order detail page (`/orders/[id]`: summary, mailbox table, chronological audit history; customers see only their own, others get the same not-found page as a missing order), list rows link to it, admin status + provider filters (zod, combined in PostgreSQL, new composite indexes, cursor reset on change, kept when paging), Previous/Newest in the shared `CursorPagination`, and an admin-only Retry button wired to the existing `retryOrder` service (plus `POST /api/orders/:id/retry`). Unstaged.
+
+---
+
+## Prompt 23: ~1:21:42 PM PKT (sent while Prompt 22 was running)
+
+> then reuse the existing components and services. test customer isolation by direct url, combined filters across pages, and admin retry, including rejection for customers and non failed orders. run targete automated tests, link , and typecheck. leave visual qa and commits to me. list the changed files and results
+
+Result: Reused the existing shell, DataTable, Badge, SubmitButton, Alert, EmptyState and services; added SelectField only. Tests: 16 integration (detail access, retry incl. customer and non-FAILED rejection), 5 integration (combined filters across pages, Previous round trip, filter EXPLAIN), 13 e2e (direct-URL isolation, filters over HTTP, retry API 200/401/403/404/409). `npm test` 211/211, e2e 72/72, lint and typecheck clean. Nothing staged or committed; visual QA left to the user.
+
+---

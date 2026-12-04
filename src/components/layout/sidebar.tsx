@@ -64,7 +64,7 @@ export function Sidebar({
                   const Icon = ICONS[item.icon];
                   return (
                     <li key={`${item.href}:${item.label}`}>
-                      <SidebarLink href={item.href} exact={item.exact} icon={<Icon />} label={item.label} />
+                      <SidebarLink href={item.href} except={item.except} icon={<Icon />} label={item.label} />
                     </li>
                   );
                 })}

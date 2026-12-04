@@ -6,7 +6,8 @@ import { isSameOriginRequest } from "@/server/http/same-origin";
 import { createOrder, listOrders } from "@/server/services/order-service";
 
 /**
- * GET /api/orders?cursor=…  → 200 { orders, nextCursor }  (20 per page, newest first)
+ * GET /api/orders?status=…&provider=…&cursor=…
+ *                           → 200 { orders, nextCursor, prevCursor, filters } (20 per page, newest first)
  * POST /api/orders (JSON)   → 201 { order } new, 200 { order } replay of the same key
  * Signed out: 401. A customer only ever sees and creates their own orders: the scope comes from
  * the session, never from the request.
@@ -15,9 +16,14 @@ export async function GET(request: NextRequest) {
   try {
     const user = await getCurrentUser();
     if (!user) throw new UnauthenticatedError();
+    const params = request.nextUrl.searchParams;
     const page = await listOrders(
       { userId: user.id, role: user.role },
-      { cursor: request.nextUrl.searchParams.get("cursor") ?? undefined },
+      {
+        cursor: params.get("cursor") ?? undefined,
+        status: params.get("status") ?? undefined,
+        provider: params.get("provider") ?? undefined,
+      },
     );
     return NextResponse.json(page);
   } catch (err) {

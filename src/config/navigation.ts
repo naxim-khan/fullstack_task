@@ -9,8 +9,8 @@ export interface NavItem {
   icon: NavIcon;
   /** Roles that see this item. The server still authorizes every page; this only hides links. */
   roles: readonly Role[];
-  /** Active only on this exact path, not on nested ones (e.g. /orders but not /orders/new). */
-  exact?: boolean;
+  /** Nested paths that belong to another item, e.g. /orders/new is not "My orders". */
+  except?: readonly string[];
 }
 
 export interface NavSection {
@@ -27,9 +27,9 @@ export const NAVIGATION: readonly NavSection[] = [
   {
     title: "Orders",
     items: [
-      { label: "My orders", href: "/orders", icon: "orders", roles: ["CUSTOMER"], exact: true },
+      { label: "My orders", href: "/orders", icon: "orders", roles: ["CUSTOMER"], except: ["/orders/new"] },
       { label: "New order", href: "/orders/new", icon: "new-order", roles: ["CUSTOMER"] },
-      { label: "All orders", href: "/orders", icon: "orders", roles: ["ADMIN"], exact: true },
+      { label: "All orders", href: "/orders", icon: "orders", roles: ["ADMIN"], except: ["/orders/new"] },
     ],
   },
 ];
@@ -49,5 +49,7 @@ const BREADCRUMBS: Record<string, readonly string[]> = {
 
 /** The top bar's trail for a path. Unknown paths get an empty trail. */
 export function breadcrumbsFor(pathname: string): readonly string[] {
-  return BREADCRUMBS[pathname] ?? [];
+  if (BREADCRUMBS[pathname]) return BREADCRUMBS[pathname];
+  if (/^\/orders\/[^/]+$/.test(pathname)) return ["Orders", "Order details"];
+  return [];
 }

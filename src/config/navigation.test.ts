@@ -36,6 +36,8 @@ describe("breadcrumbsFor", () => {
     ["/dashboard", ["Overview", "Dashboard"]],
     ["/orders", ["Orders"]],
     ["/orders/new", ["Orders", "New order"]],
+    ["/orders/0f8fad5b-d9cb-469f-a165-70867728950e", ["Orders", "Order details"]],
+    ["/orders/a/b", []],
     ["/nope", []],
   ])("%s → %j", (path, trail) => {
     expect(breadcrumbsFor(path)).toEqual(trail);

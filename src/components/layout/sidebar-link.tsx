@@ -16,14 +16,14 @@ export function SidebarLink({
   href,
   icon,
   label,
-  exact = false,
+  except,
 }: {
   href: string;
   icon: ReactNode;
   label: string;
-  exact?: boolean;
+  except?: readonly string[];
 }) {
-  const active = isActivePath(usePathname(), href, exact);
+  const active = isActivePath(usePathname(), href, except);
   const { mobile } = useSidebar();
 
   return (

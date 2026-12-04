@@ -8,7 +8,11 @@ function capture() {
   return { db, calls };
 }
 
-const cursor = { createdAt: new Date("2026-12-04T08:00:00.000Z"), id: "0f8fad5b-d9cb-469f-a165-70867728950e" };
+const cursor = {
+  createdAt: new Date("2026-12-04T08:00:00.000Z"),
+  id: "0f8fad5b-d9cb-469f-a165-70867728950e",
+  direction: "next" as const,
+};
 
 describe("listOrdersPage query contract", () => {
   it("sorts by created_at DESC then id DESC, so ties have one fixed order", async () => {
@@ -33,5 +37,23 @@ describe("listOrdersPage query contract", () => {
     const { db, calls } = capture();
     await listOrdersPage(db, { customerId: undefined, take: 5 });
     expect((calls[0] as { where: object }).where).toEqual({});
+  });
+
+  it("backwards (prev): the mirrored bound and ascending order, so LIMIT keeps rows nearest the cursor", async () => {
+    const { db, calls } = capture();
+    await listOrdersPage(db, { customerId: "c1", cursor: { ...cursor, direction: "prev" }, take: 21 });
+    expect(calls[0]).toMatchObject({
+      where: {
+        createdAt: { gte: cursor.createdAt },
+        OR: [{ createdAt: { gt: cursor.createdAt } }, { createdAt: cursor.createdAt, id: { gt: cursor.id } }],
+      },
+      orderBy: [{ createdAt: "asc" }, { id: "asc" }],
+    });
+  });
+
+  it("status and provider filters combine with AND, alongside the cursor", async () => {
+    const { db, calls } = capture();
+    await listOrdersPage(db, { customerId: undefined, filters: { status: "FAILED", provider: "GOOGLE" }, cursor, take: 21 });
+    expect(calls[0]).toMatchObject({ where: { status: "FAILED", provider: "GOOGLE", createdAt: { lte: cursor.createdAt } } });
   });
 });

@@ -182,7 +182,7 @@ describe("pagination over HTTP", () => {
     const page = await get("/orders?cursor=not-a-cursor", alice);
     expect(page.status).toBe(200);
     const html = await page.text();
-    expect(html).toContain("This page link is invalid");
+    expect(html).toContain("This link is invalid");
     expect(html).toContain('role="alert"');
   });
 });

@@ -1,3 +1,4 @@
+import Link from "next/link";
 import type { DataTableColumn } from "@/components/ui/data-table";
 import { PROVIDER_LABELS } from "@/config/orders";
 import { formatDateTime, formatNumber, shortId } from "@/lib/format";
@@ -5,8 +6,8 @@ import type { OrderListItem } from "@/server/services/order-service";
 import { OrderStatusBadge } from "./order-status-badge";
 
 /**
- * Columns for every order table (dashboard, my orders, all orders). The customer column is
- * only for admins; customers only ever see their own orders.
+ * Columns for every order table (dashboard, my orders, all orders). The domain links to the
+ * order detail page. The customer column is only for admins; customers only see their own orders.
  */
 export function orderColumns({ showCustomer }: { showCustomer: boolean }): DataTableColumn<OrderListItem>[] {
   return [
@@ -15,7 +16,9 @@ export function orderColumns({ showCustomer }: { showCustomer: boolean }): DataT
       header: "Order",
       cell: (o) => (
         <div className="flex flex-col">
-          <span className="font-medium text-ink">{o.domain}</span>
+          <Link href={`/orders/${o.id}`} className="font-medium text-accent hover:underline">
+            {o.domain}
+          </Link>
           <span className="font-mono text-xs text-ink-muted">#{shortId(o.id)}</span>
         </div>
       ),

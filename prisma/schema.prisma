@@ -69,10 +69,13 @@ model Order {
 
   /// Idempotent creation: one order per (customer, key)
   @@unique([customerId, idempotencyKey])
-  /// Worker claim scans PENDING orders oldest first
-  @@index([status, createdAt])
-  /// Admin list filters
-  @@index([provider, status])
+  /// Status filter (admin list), and the worker claim: WHERE status = 'PENDING' ORDER BY
+  /// created_at, id reads this index backwards
+  @@index([status, createdAt(sort: Desc), id(sort: Desc)])
+  /// Status + provider filter (admin list)
+  @@index([provider, status, createdAt(sort: Desc), id(sort: Desc)])
+  /// Provider-only filter (admin list)
+  @@index([provider, createdAt(sort: Desc), id(sort: Desc)])
   /// Customer order list: WHERE customer_id = ? ORDER BY created_at DESC, id DESC, keyset cursor
   @@index([customerId, createdAt(sort: Desc), id(sort: Desc)])
   /// Admin order list and dashboard "recent orders": ORDER BY created_at DESC, id DESC

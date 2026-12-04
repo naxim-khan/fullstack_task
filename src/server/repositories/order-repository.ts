@@ -170,31 +170,80 @@ const ORDER_LIST_SELECT = {
 } as const;
 
 /**
- * One page of orders, newest first: ORDER BY created_at DESC, id DESC LIMIT take, filtered and
- * sorted in PostgreSQL. `customerId` undefined means every customer (admins only; the service
- * decides). With a cursor, only rows strictly after (cursor.createdAt, cursor.id) in that order:
+ * One page of orders, filtered and sorted in PostgreSQL. `customerId` undefined means every
+ * customer (admins only; the service decides). Filters combine with AND.
  *
+ * direction "next" (or no cursor): rows after the cursor in (created_at DESC, id DESC) order:
  *   created_at <= c AND (created_at < c OR (created_at = c AND id < i))
+ *   ORDER BY created_at DESC, id DESC LIMIT take
+ * direction "prev": rows before the cursor, read in the opposite order, so LIMIT keeps the ones
+ * nearest the cursor. The service reverses them back to newest-first:
+ *   created_at >= c AND (created_at > c OR (created_at = c AND id > i))
+ *   ORDER BY created_at ASC, id ASC LIMIT take
  *
- * The redundant `created_at <= c` gives the planner a range bound on
- * orders_customer_id_created_at_id_idx / orders_created_at_id_idx, so the index scan starts at
- * the cursor instead of filtering every newer row. Only rows sharing the cursor's millisecond
- * fall back to the id comparison.
+ * The redundant `created_at <=/>= c` gives the planner a range bound on the
+ * (…, created_at DESC, id DESC) indexes, so the scan starts at the cursor.
  */
 export function listOrdersPage(
   db: Db,
-  { customerId, cursor, take }: { customerId: string | undefined; cursor?: { createdAt: Date; id: string }; take: number },
+  {
+    customerId,
+    filters = {},
+    cursor,
+    take,
+  }: {
+    customerId: string | undefined;
+    filters?: { status?: OrderStatus; provider?: Provider };
+    cursor?: { createdAt: Date; id: string; direction: "next" | "prev" };
+    take: number;
+  },
 ) {
+  const backwards = cursor?.direction === "prev";
+  const sort = backwards ? "asc" : "desc";
   return db.order.findMany({
     where: {
       ...(customerId !== undefined && { customerId }),
-      ...(cursor && {
-        createdAt: { lte: cursor.createdAt },
-        OR: [{ createdAt: { lt: cursor.createdAt } }, { createdAt: cursor.createdAt, id: { lt: cursor.id } }],
-      }),
+      ...(filters.status && { status: filters.status }),
+      ...(filters.provider && { provider: filters.provider }),
+      ...(cursor &&
+        (backwards
+          ? {
+              createdAt: { gte: cursor.createdAt },
+              OR: [{ createdAt: { gt: cursor.createdAt } }, { createdAt: cursor.createdAt, id: { gt: cursor.id } }],
+            }
+          : {
+              createdAt: { lte: cursor.createdAt },
+              OR: [{ createdAt: { lt: cursor.createdAt } }, { createdAt: cursor.createdAt, id: { lt: cursor.id } }],
+            })),
     },
-    orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+    orderBy: [{ createdAt: sort }, { id: sort }],
     take,
     select: ORDER_LIST_SELECT,
+  });
+}
+
+/** One order with its mailboxes (by address) and audit history (oldest first, id breaks ties). */
+export function findOrderDetail(db: Db, orderId: string) {
+  return db.order.findUnique({
+    where: { id: orderId },
+    include: {
+      customer: { select: { email: true } },
+      mailboxes: {
+        orderBy: { address: "asc" },
+        select: { id: true, address: true, status: true, attempts: true, error: true, provisionedAt: true },
+      },
+      auditEntries: {
+        orderBy: [{ createdAt: "asc" }, { id: "asc" }],
+        select: {
+          id: true,
+          fromStatus: true,
+          toStatus: true,
+          actor: true,
+          reason: true,
+          createdAt: true,
+          actorUser: { select: { email: true } },
+        },
+      },
+    },
   });
 }

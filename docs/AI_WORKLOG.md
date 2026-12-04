@@ -67,7 +67,28 @@ _(to be added)_
 25. **The tie-break tests did not pin the sort (Phase 16).** In a mutation check, removing `id DESC` from `ORDER BY` passed all 13 list tests: PostgreSQL returned ties in id order anyway, because of the index scan. So the tests depended on the query plan, not the query. Claude added a unit test of the query contract (sort keys, cursor bound, scope, limit), which catches it (1 failed). The scope mutation (M1) and the cursor tie-break mutation (M2) were already caught (2 failed each).
 26. **An e2e regex assumed attribute order (Phase 16).** It expected `href` before `aria-current`; React writes `aria-current` first. The app was correct. Claude fetched the real HTML to check, then made the test match whole tags regardless of attribute order.
 
+27. **The repository test missed the new cursor field (Phase 17).** After `direction` was added to `OrderCursor`, the query-contract test still built cursors without it, so typecheck failed (TS2741). Claude added `direction` and new contract tests for the Previous page and the filters.
+28. **The first filter test data made filtered results fit on one page (Phase 17).** The seed meant to give 30 FAILED Google orders gave 15, so "across pages" was not tested. Claude changed the seed (half of each provider's orders FAILED), so the combined filter now spans 20 + 10. Counts for the single filters are now read from the database, not hard-coded.
+29. **The first filter EXPLAIN test expected the wrong index (Phase 17).** Only 2% of the rows were FAILED, so PostgreSQL rightly read `(status, created_at, id)` and filtered by provider. Claude changed the data so neither filter alone is selective (50% FAILED, 4% Google). The plan then used `orders_provider_status_created_at_id_idx` with no Seq Scan and no Sort.
+30. **Audit fixtures written in one statement shared a timestamp (Phase 17).** `createMany` gave every entry the same `now()`, so their order depended on random UUIDs, and the chronology test failed sometimes. Claude's first fix used future timestamps, which put the fixtures after the real retry entry. Fixtures are now anchored 1 ms and 2 ms after the creation entry. 3 runs in a row passed.
+31. **Two e2e assumptions were wrong (Phase 17).** The timeline shows the actor as "Worker", not the raw `worker:e2e`. And 50 seeded rows gave only 13 Google + FAILED matches, one page, so there was no Next link. Claude fixed the assertion and seeded 100 rows (25 matches, more than one page).
 ## Verification results
+
+### Phase 17 (~1:32 PM PKT): order detail, admin filters, Previous, admin retry
+
+| Check | Result |
+|---|---|
+| Index review | The filtered admin list had no matching index. Migration `20261204082111_order_filter_indexes` drops `(provider, status)` and `(status, created_at)` and adds `(status, created_at DESC, id DESC)`, `(provider, status, created_at DESC, id DESC)` and `(provider, created_at DESC, id DESC)`. The worker claim `WHERE status='PENDING' ORDER BY created_at, id` reads the status index backwards. Applied to dev; data kept |
+| EXPLAIN (integration, 20k rows) | ✅ status + provider page: Index Scan on `orders_provider_status_created_at_id_idx`, no Seq Scan and no Sort |
+| Unit tests | ✅ cursor with direction, filter zod (unknown values, arrays, empty means unset), `listOrdersSearch` (filters kept, cursor last), query contract for Previous and filters |
+| Integration: detail and retry (16) | ✅ owner sees mailboxes and history; **another customer → NotFound, the same as a missing id**; admin opens any order; malformed ids (5 shapes) → NotFound; history chronological with ties by id; **admin retry → PENDING, FAILED→PENDING audit entry by the admin, ACTIVE mailboxes kept**; **customer refused for their own FAILED order, nothing written**; **PENDING / PROVISIONING / ACTIVE → "Only failed orders", no audit entry**; second retry refused; signed out, unknown and malformed ids refused |
+| Integration: filters and paging (5 new, 14 total) | ✅ **status + provider across pages: exactly the matching rows, each once, in order, 20 + 10, through tied timestamps**; each filter alone; a customer's filtered list stays theirs; **Previous returns exactly the page before (3 → 2 → 1) with filters**, `prevCursor` null on the newest page; unknown filter → ValidationError; EXPLAIN |
+| E2E: detail, filters, retry (13) | ✅ **direct URL: owner 200; bob on alice's order → "Order not found" with no domain or error text; unknown and malformed ids the same; signed out → 307 `/login`**; admin sees the customer; list rows link to the detail page; Retry button only for admins on FAILED orders; **combined filters over the API across pages, `filters` echoed, Next link keeps both filters**; unknown filter → 400 and an error state; **retry API: customer 403 and nothing changed, signed out 401, cross-site 403, ACTIVE → 409 INVALID_TRANSITION, unknown and malformed → 404, admin → 200 PENDING, then the page shows the audit entry and no button; a second retry → 409** |
+| Mutation check | ✅ the ownership check in `getOrderDetail` removed → 1 failed (the cross-customer test). Restored |
+| `npm test` / `npm run test:e2e` | ✅ 211/211 (19 files) / 72/72 (3 files) |
+| lint / typecheck | ✅ / ✅ |
+| Dev DB | Untouched by tests (they use the test database): 3 users, 2 orders (gmail.com and outlook.com, both PENDING). No test uses those domains |
+| Not done | Visual QA and commits (left to me), build not re-run this phase |
 
 ### Phase 16 (~1:13 PM PKT): my orders, create-order form, keyset pagination, indexes
 
@@ -351,5 +372,6 @@ _None yet._
 | 14. Login + dashboard UI, tokens, shared components | 12:29:39 PM | 12:37:00 PM | ~7 min |
 | 15. Toasts, cursor, dashboard shell, collapsible sidebar, stats and table (Prompts 17–20) | 12:42:22 PM | 12:57:30 PM | ~15 min |
 | 16. My orders, create-order form, keyset pagination, indexes (Prompt 21) | 1:04:21 PM | 1:15:00 PM | ~11 min |
+| 17. Order detail, admin filters, Previous, admin retry + tests (Prompts 22–23) | 1:20:36 PM | 1:34:00 PM | ~14 min |
 
-**Total:** 10:30:42 AM → 1:15:00 PM ≈ **2 h 44 min** of the 4 h budget (wall clock, including the gaps between prompts)
+**Total:** 10:30:42 AM → 1:34:00 PM ≈ **3 h 03 min** of the 4 h budget (wall clock, including the gaps between prompts)

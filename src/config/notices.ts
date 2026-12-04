@@ -12,6 +12,7 @@ export const NOTICES = {
   "signed-out": { tone: "info", message: "You have been signed out." },
   "order-created": { tone: "success", message: "Order placed. Provisioning starts shortly." },
   "order-exists": { tone: "info", message: "This order was already placed. Showing your orders." },
+  "order-retried": { tone: "success", message: "Retry queued. The order is pending again." },
 } as const satisfies Record<string, { tone: NoticeTone; message: string }>;
 
 export type NoticeCode = keyof typeof NOTICES;
