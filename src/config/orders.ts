@@ -13,3 +13,9 @@ export const PROVIDER_LABELS: Record<Provider, string> = {
   GOOGLE: "Google Workspace",
   MICROSOFT: "Microsoft 365",
 };
+
+/** Provider choices for the order form. Values match what the order input schema accepts. */
+export const PROVIDER_OPTIONS = [
+  { value: "google", label: "Google Workspace", description: "Gmail mailboxes on your domain" },
+  { value: "microsoft", label: "Microsoft 365", description: "Outlook mailboxes on your domain" },
+] as const;

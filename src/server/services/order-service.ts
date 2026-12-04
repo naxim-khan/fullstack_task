@@ -2,10 +2,11 @@
  * Order use cases. Owns authorization, validation and transactions. It talks to the database only
  * through repositories.
  */
-import { Prisma, type Order, type PrismaClient } from "@/generated/prisma/client";
+import { Prisma, type Order, type OrderStatus, type PrismaClient, type Provider } from "@/generated/prisma/client";
 import type { Actor } from "@/domain/actor";
 import { ForbiddenError, IdempotencyConflictError, NotFoundError } from "@/domain/errors";
 import { assertTransition } from "@/domain/order/order-state-machine";
+import { encodeOrderCursor, ORDERS_PAGE_SIZE, parseListOrdersQuery } from "@/domain/order/order-list";
 import {
   buildMailboxAddresses,
   parseCreateOrderInput,
@@ -17,6 +18,7 @@ import {
   insertAuditEntry,
   insertMailboxes,
   insertOrder,
+  listOrdersPage,
   lockOrderById,
   resetOrderForRetry,
 } from "@/server/repositories/order-repository";
@@ -112,4 +114,49 @@ function replay(existing: Order, input: CreateOrderInput): CreateOrderResult {
 
 function isUniqueViolation(err: unknown): boolean {
   return err instanceof Prisma.PrismaClientKnownRequestError && err.code === "P2002";
+}
+
+export interface OrderListItem {
+  id: string;
+  domain: string;
+  provider: Provider;
+  mailboxCount: number;
+  status: OrderStatus;
+  attempts: number;
+  createdAt: Date;
+  customerEmail: string;
+}
+
+export interface OrderPage {
+  orders: OrderListItem[];
+  /** Opaque cursor for the next page, or null on the last page. */
+  nextCursor: string | null;
+}
+
+export function toOrderListItem({
+  customer,
+  ...order
+}: Omit<OrderListItem, "customerEmail"> & { customer: { email: string } }): OrderListItem {
+  return { ...order, customerEmail: customer.email };
+}
+
+/**
+ * One page of orders, newest first (ORDERS_PAGE_SIZE per page). A customer only ever gets their
+ * own orders: the scope comes from the authenticated actor, never from input. An admin gets
+ * every order. `rawQuery` holds untrusted URL params; a bad cursor is a ValidationError. A
+ * cursor copied from another customer's list only sets a position, never the scope.
+ */
+export async function listOrders(actor: Actor, rawQuery: unknown, db: PrismaClient = prisma): Promise<OrderPage> {
+  const { cursor } = parseListOrdersQuery(rawQuery);
+  const customerId = actor.role === "ADMIN" ? undefined : actor.userId;
+
+  // One extra row tells us whether a next page exists, without a COUNT query.
+  const rows = await listOrdersPage(db, { customerId, cursor, take: ORDERS_PAGE_SIZE + 1 });
+  const page = rows.slice(0, ORDERS_PAGE_SIZE).map(toOrderListItem);
+  const last = page.at(-1);
+
+  return {
+    orders: page,
+    nextCursor: rows.length > ORDERS_PAGE_SIZE && last ? encodeOrderCursor(last) : null,
+  };
 }

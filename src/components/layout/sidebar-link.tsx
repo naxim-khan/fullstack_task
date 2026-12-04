@@ -12,8 +12,18 @@ import { isActivePath } from "@/lib/active-path";
  * In the collapsed rail only the icon shows; the label stays for screen readers and appears as
  * a tooltip on hover or keyboard focus.
  */
-export function SidebarLink({ href, icon, label }: { href: string; icon: ReactNode; label: string }) {
-  const active = isActivePath(usePathname(), href);
+export function SidebarLink({
+  href,
+  icon,
+  label,
+  exact = false,
+}: {
+  href: string;
+  icon: ReactNode;
+  label: string;
+  exact?: boolean;
+}) {
+  const active = isActivePath(usePathname(), href, exact);
   const { mobile } = useSidebar();
 
   return (

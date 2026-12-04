@@ -12,4 +12,9 @@ describe("isActivePath", () => {
   ])("%s with link %s → %s", (pathname, href, expected) => {
     expect(isActivePath(pathname, href)).toBe(expected);
   });
+
+  it("exact links are not active on nested pages", () => {
+    expect(isActivePath("/orders/new", "/orders", true)).toBe(false);
+    expect(isActivePath("/orders", "/orders", true)).toBe(true);
+  });
 });

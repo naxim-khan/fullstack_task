@@ -10,6 +10,8 @@ export const NOTICE_PARAM = "notice";
 export const NOTICES = {
   "signed-in": { tone: "success", message: "Signed in." },
   "signed-out": { tone: "info", message: "You have been signed out." },
+  "order-created": { tone: "success", message: "Order placed. Provisioning starts shortly." },
+  "order-exists": { tone: "info", message: "This order was already placed. Showing your orders." },
 } as const satisfies Record<string, { tone: NoticeTone; message: string }>;
 
 export type NoticeCode = keyof typeof NOTICES;

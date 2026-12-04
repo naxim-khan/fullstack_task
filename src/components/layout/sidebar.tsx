@@ -1,5 +1,5 @@
 import type { ComponentType } from "react";
-import { LayoutDashboardIcon, LogOutIcon, type IconProps } from "@/components/icons";
+import { LayoutDashboardIcon, ListIcon, LogOutIcon, PlusIcon, type IconProps } from "@/components/icons";
 import { Badge } from "@/components/ui/badge";
 import { Skeleton } from "@/components/ui/skeleton";
 import { SubmitButton } from "@/components/ui/submit-button";
@@ -13,6 +13,8 @@ import { SidebarCloseButton } from "./sidebar-triggers";
 
 const ICONS: Record<NavIcon, ComponentType<IconProps>> = {
   dashboard: LayoutDashboardIcon,
+  orders: ListIcon,
+  "new-order": PlusIcon,
 };
 
 /** Hidden in the collapsed rail (desktop only; the mobile drawer always shows labels). */
@@ -61,8 +63,8 @@ export function Sidebar({
                 {section.items.map((item) => {
                   const Icon = ICONS[item.icon];
                   return (
-                    <li key={item.href}>
-                      <SidebarLink href={item.href} icon={<Icon />} label={item.label} />
+                    <li key={`${item.href}:${item.label}`}>
+                      <SidebarLink href={item.href} exact={item.exact} icon={<Icon />} label={item.label} />
                     </li>
                   );
                 })}

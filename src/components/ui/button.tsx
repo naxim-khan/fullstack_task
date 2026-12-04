@@ -40,6 +40,23 @@ const sizes: Record<ButtonSize, { text: string; icon: string }> = {
   md: { text: "h-10 px-4 text-base", icon: "size-10" },
 };
 
+/** Button classes, shared with <ButtonLink> so links that act as buttons look identical. */
+export function buttonClassName({
+  variant = "primary",
+  size = "md",
+  fullWidth = false,
+  iconOnly = false,
+  className,
+}: {
+  variant?: ButtonVariant;
+  size?: ButtonSize;
+  fullWidth?: boolean;
+  iconOnly?: boolean;
+  className?: string;
+}): string {
+  return cn(base, variants[variant], iconOnly ? sizes[size].icon : sizes[size].text, fullWidth && "w-full", className);
+}
+
 /**
  * The app's only button. Presentational: no state, no effects, so it renders in Server
  * Components. For a submit button that shows progress, use <SubmitButton>.
@@ -64,13 +81,7 @@ export function Button({
       type={type}
       disabled={disabled || loading}
       aria-busy={loading || undefined}
-      className={cn(
-        base,
-        variants[variant],
-        iconOnly ? sizes[size].icon : sizes[size].text,
-        fullWidth && "w-full",
-        className,
-      )}
+      className={buttonClassName({ variant, size, fullWidth, iconOnly, className })}
       {...rest}
     >
       {loading ? <Spinner /> : leadingIcon}

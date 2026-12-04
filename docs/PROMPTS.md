@@ -175,3 +175,12 @@ Result: Dashboard rebuilt full width, with a sidebar fixed to the left (drawer o
 Result: shadcn-style shell built in-project (nothing installed): a collapsible icon-rail sidebar with animated width, tooltips, a Ctrl/Cmd+B shortcut and a cookie-persisted state; a sticky top bar with breadcrumb; a page header. 136 unit/integration + 46 e2e, lint and typecheck pass.
 
 ---
+
+## Prompt 21: ~1:04:21 PM PKT
+
+> build my orders and the create-order form. reuse the dashboard shell, table, badges, fields and buttons. scope every customer query to the signed-in user. cursor based paginate in postgresql, 20 orders at a time, sorted by creation time and id descending. check for a matching index and add one if needed validate form inputs and cursor with zod. show field errors, preserve entered values , and keep the same idempotency key on retry. test customer isolation, signed-out submissions, and paging through orders with identical timestamps. leave visual qa and commits to me. list the files changed and checks passed.
+> the sorting pagination e-t-c things should happen on db level also look for possible indexing and set the index also in db and make sure you properly use empty state error toast loading skeletons e-t-c stuff
+
+Result: My orders (`/orders`, admin: all orders) and a create-order form (`/orders/new`, server action with field errors, kept values and the same idempotency key on retry), plus `GET/POST /api/orders`. Keyset pagination of 20 sorted in PostgreSQL by (created_at DESC, id DESC), with a zod-validated opaque cursor. Two new indexes added by migration (`orders_customer_id_created_at_id_idx`, `orders_created_at_id_idx`), with an EXPLAIN test showing they are used. Loading skeletons, empty states, error states and toasts throughout. 169 unit/integration + 59 e2e, lint, typecheck and build pass. Not committed.
+
+---

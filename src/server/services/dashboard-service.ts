@@ -2,9 +2,10 @@
  * Read model for the dashboard. Authorization lives here: an admin sees every order, a customer
  * only their own (CLAUDE.md invariant 6). Pages call this and never query orders directly.
  */
-import type { OrderStatus, PrismaClient, Provider } from "@/generated/prisma/client";
+import type { OrderStatus, PrismaClient } from "@/generated/prisma/client";
 import type { Actor } from "@/domain/actor";
-import { countOrdersByStatus, listRecentOrders } from "@/server/repositories/order-repository";
+import { countOrdersByStatus, listOrdersPage } from "@/server/repositories/order-repository";
+import { toOrderListItem, type OrderListItem } from "./order-service";
 import { prisma } from "@/server/db";
 
 export const RECENT_ORDERS_DEFAULT = 10;
@@ -16,22 +17,11 @@ export interface OrderStats {
   byStatus: Record<OrderStatus, number>;
 }
 
-export interface RecentOrder {
-  id: string;
-  domain: string;
-  provider: Provider;
-  mailboxCount: number;
-  status: OrderStatus;
-  attempts: number;
-  createdAt: Date;
-  customerEmail: string;
-}
-
 export interface DashboardOverview {
   /** "all" for admins, "own" for customers. */
   scope: "all" | "own";
   stats: OrderStats;
-  recentOrders: RecentOrder[];
+  recentOrders: OrderListItem[];
 }
 
 export async function getDashboardOverview(
@@ -44,7 +34,7 @@ export async function getDashboardOverview(
 
   const [groups, recent] = await Promise.all([
     countOrdersByStatus(db, customerId),
-    listRecentOrders(db, customerId, limit),
+    listOrdersPage(db, { customerId, take: limit }),
   ]);
 
   const byStatus: Record<OrderStatus, number> = { PENDING: 0, PROVISIONING: 0, ACTIVE: 0, FAILED: 0 };
@@ -61,6 +51,6 @@ export async function getDashboardOverview(
       totalMailboxes,
       byStatus,
     },
-    recentOrders: recent.map(({ customer, ...order }) => ({ ...order, customerEmail: customer.email })),
+    recentOrders: recent.map(toOrderListItem),
   };
 }

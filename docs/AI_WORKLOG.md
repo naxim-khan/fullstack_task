@@ -63,8 +63,28 @@ _(to be added)_
 21. **Claude cleared my staged files (Phase 15).** I had staged the Prompt 16 work for review. Claude moved a file with `git mv`, saw staged entries, assumed it had staged them all itself, and ran `git restore --staged` on everything. That removed my staging of 26 files. Claude then saw that `git mv` could not have staged `CLAUDE.md` and the docs, and rebuilt my index exactly. 21 files were unchanged, so their current content hashed to the blobs I had staged. For the other 6 (files Claude had edited since, and the one `git mv` moved), Claude reconstructed the earlier content and accepted it only when its hash matched an existing blob. `globals.css` was found among the dangling blobs (`d50f4bc`, off by one trailing newline). All entries were re-pointed with `git update-index --cacheinfo`, with no `git add` of current content: 27 entries, exactly as before. From then on Claude used only plain file operations.
 22. **A false "invalid login" in Claude's dev smoke test (Phase 15).** zsh does not word-split `set -- $u`, so the password field was empty and both seeded users looked rejected. This is the same zsh trap as mistake 15. Re-run under `bash -c`, both roles logged in, saw the dashboard and logged out.
 23. **The favicon was behind the login redirect (Phase 15).** The new `app/icon.svg` returned 307 to `/login`, because the proxy matcher only excluded `favicon.ico`. Caught by an HTTP check, fixed in the matcher, and covered by an e2e test (signed-out `/icon.svg` → 200 `image/svg+xml`).
+24. **Claude's first index test used unrealistic data (Phase 16).** It spread 20,000 orders evenly over 3 customers. With each customer owning a third of the rows, PostgreSQL rightly preferred walking the global `(created_at, id)` index and filtering, so the test failed. Real data has many customers, each owning a small share. Claude changed the data to 1% for the customer under test, and the plan then used `orders_customer_id_created_at_id_idx` with no Seq Scan and no Sort. The admin query uses `orders_created_at_id_idx`.
+25. **The tie-break tests did not pin the sort (Phase 16).** In a mutation check, removing `id DESC` from `ORDER BY` passed all 13 list tests: PostgreSQL returned ties in id order anyway, because of the index scan. So the tests depended on the query plan, not the query. Claude added a unit test of the query contract (sort keys, cursor bound, scope, limit), which catches it (1 failed). The scope mutation (M1) and the cursor tie-break mutation (M2) were already caught (2 failed each).
+26. **An e2e regex assumed attribute order (Phase 16).** It expected `href` before `aria-current`; React writes `aria-current` first. The app was correct. Claude fetched the real HTML to check, then made the test match whole tags regardless of attribute order.
 
 ## Verification results
+
+### Phase 16 (~1:13 PM PKT): my orders, create-order form, keyset pagination, indexes
+
+| Check | Result |
+|---|---|
+| Index review | Before: no index matched `WHERE customer_id = ? ORDER BY created_at DESC, id DESC`. Added by migration `20261204080432_order_list_indexes`: `(customer_id, created_at DESC, id DESC)` for customer lists and `(created_at DESC, id DESC)` for admin and dashboard lists. Applied to dev (3 users kept). `prisma migrate status`: up to date |
+| EXPLAIN (integration test, 20k rows) | ✅ customer cursor page: Index Scan on `orders_customer_id_created_at_id_idx`, no Seq Scan and no Sort; admin page: `orders_created_at_id_idx` |
+| Pagination in PostgreSQL | `listOrdersPage`: `WHERE [customer_id = ?] AND created_at <= c AND (created_at < c OR (created_at = c AND id < i)) ORDER BY created_at DESC, id DESC LIMIT 21` (the 21st row only signals a next page; no COUNT) |
+| Unit tests | ✅ cursor codec and zod (10: round-trip, empty means first page, malformed/injection/offset/oversized/array rejected), query contract (3), nav/breadcrumbs (7), exact active link (1) |
+| Integration: `listOrders` (9) | ✅ customer isolation; another customer's cursor does not widen the scope; admin sees all; 25 → 20 + 5; **45 orders with identical timestamps → 20/20/5, each once, id DESC**; page boundary inside a tied run; empty list; bad cursor → ValidationError; EXPLAIN |
+| Integration: form submission (6) | ✅ **signed out: form error, nothing written**; field errors with values and key echoed back; fixed retry with the same key → 1 order, replay → same order; same key with a different payload → conflict message; admin refused; missing key → expired-form error; echo capped at 300 chars |
+| E2E: orders (14) | ✅ signed-out `/orders` and `/orders/new` → 307 `/login`; **signed-out API list/create and a revoked cookie → 401, nothing written; signed-out server-action POST stopped by the proxy**; cross-site POST → 403; isolation over the API and the HTML page; smuggled `customerId` ignored; key replay 201 then 200 with the same id; **paging over HTTP through 25 tied timestamps**; bad cursor → 400 and an error state on the page; form fields, constraints and a fresh key per render; admins get an explanation instead of the form; `aria-current` on My orders only |
+| Mutation checks | ✅ M1 scope removed → 2 failed; M2 cursor tie-break removed → 2 failed; M3 sort without id → initially survived (mistake 25), now 1 failed. Restored, verified with `cmp` |
+| Bug found in review | `SubmitButton` would have stuck on "Placing order…" after field errors: its hook assumed a native navigating form. Now it uses `useFormStatus` for action forms and checks `defaultPrevented` after dispatch for native ones |
+| `npm test` / `npm run test:e2e` | ✅ 169/169 (18 files) / 59/59 (2 files) |
+| lint / typecheck / build / audit | ✅ / ✅ / ✅ (`/orders`, `/orders/new`, `/api/orders` dynamic) / 0 vulnerabilities |
+| Dev :3000 (read-only HTTP) | ✅ alice: `/orders` "My orders" with an empty state, `/orders/new` form; admin: "All orders" (1 row), no form; `/api/orders` 200; 0 server errors. The dev order (bob, gmail.com, 13:11 PKT) was placed by me in the browser, not by Claude |
 
 ### Phase 15 (~12:57 PM PKT): toasts, pointer cursor, dashboard shell, collapsible sidebar, stats and table
 
@@ -330,5 +350,6 @@ _None yet._
 | 13. Dev-server login 500 (stale Prisma client) | 12:15:30 PM | 12:21:00 PM | ~6 min |
 | 14. Login + dashboard UI, tokens, shared components | 12:29:39 PM | 12:37:00 PM | ~7 min |
 | 15. Toasts, cursor, dashboard shell, collapsible sidebar, stats and table (Prompts 17–20) | 12:42:22 PM | 12:57:30 PM | ~15 min |
+| 16. My orders, create-order form, keyset pagination, indexes (Prompt 21) | 1:04:21 PM | 1:15:00 PM | ~11 min |
 
-**Total:** 10:30:42 AM → 12:57:30 PM ≈ **2 h 27 min** of the 4 h budget (wall clock, including the gaps between prompts)
+**Total:** 10:30:42 AM → 1:15:00 PM ≈ **2 h 44 min** of the 4 h budget (wall clock, including the gaps between prompts)

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { navigationFor, type NavSection } from "./navigation";
+import { breadcrumbsFor, navigationFor, type NavSection } from "./navigation";
 
 const NAV: NavSection[] = [
   {
@@ -8,7 +8,7 @@ const NAV: NavSection[] = [
   },
   {
     title: "Admin",
-    items: [{ label: "All orders", href: "/admin/orders", icon: "dashboard", roles: ["ADMIN"] }],
+    items: [{ label: "Audit", href: "/admin/audit", icon: "dashboard", roles: ["ADMIN"] }],
   },
 ];
 
@@ -20,11 +20,24 @@ describe("navigationFor", () => {
   it("hides admin-only items from customers and drops the emptied section", () => {
     const nav = navigationFor("CUSTOMER", NAV);
     expect(nav.map((s) => s.title)).toEqual(["Overview"]);
-    expect(nav.flatMap((s) => s.items.map((i) => i.href))).not.toContain("/admin/orders");
+    expect(nav.flatMap((s) => s.items.map((i) => i.href))).not.toContain("/admin/audit");
   });
 
-  it("the real navigation only links to pages that exist", () => {
-    const hrefs = navigationFor("ADMIN").flatMap((s) => s.items.map((i) => i.href));
-    expect(hrefs).toEqual(["/dashboard"]);
+  it("the real navigation: customers can order, admins see all orders but no order form", () => {
+    const hrefs = (role: "ADMIN" | "CUSTOMER") =>
+      navigationFor(role).flatMap((s) => s.items.map((i) => `${i.label} ${i.href}`));
+    expect(hrefs("CUSTOMER")).toEqual(["Dashboard /dashboard", "My orders /orders", "New order /orders/new"]);
+    expect(hrefs("ADMIN")).toEqual(["Dashboard /dashboard", "All orders /orders"]);
+  });
+});
+
+describe("breadcrumbsFor", () => {
+  it.each([
+    ["/dashboard", ["Overview", "Dashboard"]],
+    ["/orders", ["Orders"]],
+    ["/orders/new", ["Orders", "New order"]],
+    ["/nope", []],
+  ])("%s → %j", (path, trail) => {
+    expect(breadcrumbsFor(path)).toEqual(trail);
   });
 });

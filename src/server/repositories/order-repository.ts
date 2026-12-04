@@ -158,21 +158,43 @@ export function countOrdersByStatus(db: Db, customerId: string | undefined) {
   });
 }
 
-/** Newest orders first (id breaks ties). `customerId` undefined means every customer. */
-export function listRecentOrders(db: Db, customerId: string | undefined, limit: number) {
+const ORDER_LIST_SELECT = {
+  id: true,
+  domain: true,
+  provider: true,
+  mailboxCount: true,
+  status: true,
+  attempts: true,
+  createdAt: true,
+  customer: { select: { email: true } },
+} as const;
+
+/**
+ * One page of orders, newest first: ORDER BY created_at DESC, id DESC LIMIT take, filtered and
+ * sorted in PostgreSQL. `customerId` undefined means every customer (admins only; the service
+ * decides). With a cursor, only rows strictly after (cursor.createdAt, cursor.id) in that order:
+ *
+ *   created_at <= c AND (created_at < c OR (created_at = c AND id < i))
+ *
+ * The redundant `created_at <= c` gives the planner a range bound on
+ * orders_customer_id_created_at_id_idx / orders_created_at_id_idx, so the index scan starts at
+ * the cursor instead of filtering every newer row. Only rows sharing the cursor's millisecond
+ * fall back to the id comparison.
+ */
+export function listOrdersPage(
+  db: Db,
+  { customerId, cursor, take }: { customerId: string | undefined; cursor?: { createdAt: Date; id: string }; take: number },
+) {
   return db.order.findMany({
-    where: customerId === undefined ? {} : { customerId },
-    orderBy: [{ createdAt: "desc" }, { id: "desc" }],
-    take: limit,
-    select: {
-      id: true,
-      domain: true,
-      provider: true,
-      mailboxCount: true,
-      status: true,
-      attempts: true,
-      createdAt: true,
-      customer: { select: { email: true } },
+    where: {
+      ...(customerId !== undefined && { customerId }),
+      ...(cursor && {
+        createdAt: { lte: cursor.createdAt },
+        OR: [{ createdAt: { lt: cursor.createdAt } }, { createdAt: cursor.createdAt, id: { lt: cursor.id } }],
+      }),
     },
+    orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+    take,
+    select: ORDER_LIST_SELECT,
   });
 }

@@ -73,6 +73,10 @@ model Order {
   @@index([status, createdAt])
   /// Admin list filters
   @@index([provider, status])
+  /// Customer order list: WHERE customer_id = ? ORDER BY created_at DESC, id DESC, keyset cursor
+  @@index([customerId, createdAt(sort: Desc), id(sort: Desc)])
+  /// Admin order list and dashboard "recent orders": ORDER BY created_at DESC, id DESC
+  @@index([createdAt(sort: Desc), id(sort: Desc)])
   @@map("orders")
 }
 

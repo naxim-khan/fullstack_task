@@ -1,7 +1,7 @@
 "use client";
 
 import { useRef, type ReactNode } from "react";
-import { useNativeFormPending } from "@/hooks/use-native-form-pending";
+import { useFormPending } from "@/hooks/use-form-pending";
 import { Button, type ButtonBaseProps } from "./button";
 
 type SubmitButtonProps = Omit<ButtonBaseProps, "type" | "loading" | "loadingText" | "ref"> & {
@@ -11,12 +11,12 @@ type SubmitButtonProps = Omit<ButtonBaseProps, "type" | "loading" | "loadingText
 };
 
 /**
- * A submit button for native `<form method="post" action="…">` forms. Before hydration it is a
- * plain submit button. After hydration it shows progress and blocks a double submit while the
- * browser navigates.
+ * A submit button for native `<form method="post" action="…">` forms and React action forms.
+ * Before hydration it is a plain submit button. After hydration it shows progress and blocks a
+ * double submit while the request is in flight.
  */
 export function SubmitButton({ pendingText, ...props }: SubmitButtonProps) {
   const ref = useRef<HTMLButtonElement>(null);
-  const pending = useNativeFormPending(ref);
+  const pending = useFormPending(ref);
   return <Button {...props} ref={ref} type="submit" loading={pending} loadingText={pendingText} />;
 }
