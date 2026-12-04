@@ -11,6 +11,9 @@ node_modules/
 /.pnp
 .pnp.*
 
+# Generated Prisma client (rebuilt by `npm install` / `prisma generate`)
+/src/generated/
+
 # Next.js / build output
 .next/
 out/

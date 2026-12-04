@@ -1,0 +1,112 @@
+generator client {
+  provider = "prisma-client"
+  output   = "../src/generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+enum Role {
+  ADMIN
+  CUSTOMER
+}
+
+enum Provider {
+  GOOGLE
+  MICROSOFT
+}
+
+enum OrderStatus {
+  PENDING
+  PROVISIONING
+  ACTIVE
+  FAILED
+}
+
+enum MailboxStatus {
+  PENDING
+  ACTIVE
+  FAILED
+}
+
+model User {
+  id           String   @id @default(uuid()) @db.Uuid
+  email        String   @unique
+  name         String
+  passwordHash String   @map("password_hash")
+  role         Role     @default(CUSTOMER)
+  createdAt    DateTime @default(now()) @map("created_at")
+
+  orders       Order[]
+  auditEntries AuditEntry[]
+
+  @@map("users")
+}
+
+model Order {
+  id             String      @id @default(uuid()) @db.Uuid
+  customerId     String      @map("customer_id") @db.Uuid
+  idempotencyKey String      @map("idempotency_key")
+  domain         String
+  provider       Provider
+  /// 1..50, also enforced by a CHECK constraint in the migration
+  mailboxCount   Int         @map("mailbox_count")
+  status         OrderStatus @default(PENDING)
+  /// Number of provisioning attempts started (incremented on each claim)
+  attempts       Int         @default(0)
+  lastError      String?     @map("last_error")
+  /// Set when a worker claims the order (PENDING -> PROVISIONING)
+  claimedBy      String?     @map("claimed_by")
+  claimedAt      DateTime?   @map("claimed_at")
+  createdAt      DateTime    @default(now()) @map("created_at")
+  updatedAt      DateTime    @updatedAt @map("updated_at")
+
+  customer     User         @relation(fields: [customerId], references: [id], onDelete: Restrict)
+  mailboxes    Mailbox[]
+  auditEntries AuditEntry[]
+
+  /// Idempotent creation: one order per (customer, key)
+  @@unique([customerId, idempotencyKey])
+  /// Worker claim scans PENDING orders oldest first
+  @@index([status, createdAt])
+  /// Admin list filters
+  @@index([provider, status])
+  @@map("orders")
+}
+
+model Mailbox {
+  id        String        @id @default(uuid()) @db.Uuid
+  orderId   String        @map("order_id") @db.Uuid
+  address   String
+  status    MailboxStatus @default(PENDING)
+  error     String?
+  createdAt DateTime      @default(now()) @map("created_at")
+  updatedAt DateTime      @updatedAt @map("updated_at")
+
+  order Order @relation(fields: [orderId], references: [id], onDelete: Cascade)
+
+  @@unique([orderId, address])
+  @@map("mailboxes")
+}
+
+/// Append-only log of order status transitions
+model AuditEntry {
+  id          String       @id @default(uuid()) @db.Uuid
+  orderId     String       @map("order_id") @db.Uuid
+  /// null for the initial creation entry
+  fromStatus  OrderStatus? @map("from_status")
+  toStatus    OrderStatus  @map("to_status")
+  /// User who caused the change; null for the worker/system
+  actorUserId String?      @map("actor_user_id") @db.Uuid
+  /// e.g. "customer", "admin", "worker:<id>"
+  actor       String
+  reason      String?
+  createdAt   DateTime     @default(now()) @map("created_at")
+
+  order     Order @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  actorUser User? @relation(fields: [actorUserId], references: [id], onDelete: SetNull)
+
+  @@index([orderId, createdAt])
+  @@map("audit_entries")
+}

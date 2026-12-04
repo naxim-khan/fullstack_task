@@ -40,3 +40,27 @@ Result: added `docker-compose.yml` (Postgres 16, named volume `pgdata`), `.env.e
 Result: scaffolded Next.js 16.5 (App Router, `src/`, TypeScript strict + `noUncheckedIndexedAccess`, Tailwind v4, ESLint) via create-next-app in a scratch dir, then copied into the repo without overwriting existing files; merged `.gitignore`. Added `typecheck` script. Lint, typecheck and production build pass. Left unstaged.
 
 ---
+
+## Prompt 5: ~10:48:53 AM PKT
+
+> setup prisma with our running postgres database. model users, orders, mailboxes, and audit entries. make the idempotency key unique per customer. create the first migration and seed one admin and two customers with hashed passwords. apply the migration, run the seed twice, and check the user counts and roles in postgres. stop there and leave everything unstaged for myreview. tell me which files changed and what you verified.
+
+Result: Prisma 7.10.1 (pg driver adapter, `prisma.config.ts`), schema with users/orders/mailboxes/audit_entries, `@@unique([customerId, idempotencyKey])`, first migration `init` (plus a hand-added CHECK 1..50 on mailbox_count), idempotent upsert seed with bcrypt hashes. Migration applied; seed run twice; verified 1 ADMIN + 2 CUSTOMER and unchanged hashes. Lint, typecheck, build pass. Left unstaged.
+
+---
+
+## Prompt 6: ~10:55:49 AM PKT
+
+> test the shared prisma client from a standalone tsx process, the way our worker will run. import the existing client and use it to run SELECT 1. Also verify the clean-clone setup order in a temporary directory and run npm audit --omit=dev. if a check fails, show me the exact error and the smallest proposed fix before changing the code leave everything unstaged. list any files changed and the actual check results.
+
+Result: standalone tsx `SELECT 1` through `src/server/db.ts` FAILED: `import "server-only"` throws outside Next.js (passes with `--conditions=react-server`, proving the rest works). Clean-clone order (cp .env, npm ci, db:deploy, db:seed, lint, typecheck, build) passed in a temp copy against a throwaway DB. `npm audit --omit=dev` FAILED: 3 high (effect 3.20.0 via prisma CLI, counted as prod because it is an optional peer of @prisma/client). Fixes proposed, not applied. No repo files changed except the logs.
+
+---
+
+## Prompt 7: ~11:00:15 AM PKT
+
+> remove the server-only import from the shared prisma client and remove the package if it's unused. scope the effect 3.22.6 overrride to prisma's config dependency. verify a clean npm ci, then rerurn select 1 from plain tsx without special node flags, the production audit, prisma validation, migraiton and seed checks link, typecheck, and build,. record the actual results in the worklog. leave everything unstagged. tell which files changed and what passed of failed
+
+Result: removed `import "server-only"` from `src/server/db.ts` and the unused `server-only` package; added `overrides: { "@prisma/config": { "effect": "3.22.6" } }`. After a clean `npm ci` every check passed: plain-tsx `SELECT 1`, `npm audit --omit=dev` (0), full audit (0), `prisma validate`, migrate status/deploy, seed x2 (1 ADMIN, 2 CUSTOMER), lint, typecheck, build. Left unstaged.
+
+---
