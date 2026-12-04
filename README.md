@@ -1,6 +1,6 @@
 # Mailbox Order Manager
 
-> **Demo video:** _link to be added_ <!-- DEMO_LINK: replace with the 2–3 minute demo URL -->
+> **Demo video:** <https://youtu.be/vvJXmixKcdY>
 
 An internal tool for ordering pre-warmed Google and Microsoft mailboxes.
 
@@ -109,6 +109,54 @@ The worker polls for PENDING orders every 2 s.
 - To drain the queue once and exit, run `npm run worker -- --once`.
 - To see two workers share the queue safely, start `npm run worker` in a third terminal.
 - `Ctrl+C` lets the worker finish the order it is working on, then it exits.
+
+#### Worker commands
+
+**Normal run (about 20% of mailboxes fail)**
+```bash
+npm run worker
+```
+
+**Every order ends ACTIVE**
+```bash
+PROVIDER_FAILURE_RATE=0 npm run worker
+```
+
+**Every order ends FAILED (to test admin retry)**
+```bash
+PROVIDER_FAILURE_RATE=1 npm run worker
+```
+
+**Keep orders PENDING (do not start a worker; new orders wait in the queue)**
+```bash
+# stop every running worker with Ctrl+C, then create orders in the app
+```
+
+**Slow provider calls (to watch PROVISIONING)**
+```bash
+PROVIDER_MIN_DELAY_MS=8000 PROVIDER_MAX_DELAY_MS=10000 npm run worker
+```
+
+**Fast provider calls**
+```bash
+PROVIDER_MIN_DELAY_MS=100 PROVIDER_MAX_DELAY_MS=200 npm run worker
+```
+
+**Drain the queue once and exit**
+```bash
+npm run worker -- --once
+```
+
+**Two workers at once (run each in its own terminal)**
+```bash
+WORKER_ID=worker-a npm run worker
+WORKER_ID=worker-b npm run worker
+```
+
+**Poll more often**
+```bash
+WORKER_POLL_MS=500 npm run worker
+```
 
 ### 9. Try the main flow
 
