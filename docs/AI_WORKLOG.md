@@ -33,7 +33,32 @@ _(to be added)_
 
 5. **Three state-machine tests could never fail (Phase 6).** Claude's tests "allows exactly four transitions", "only FAILED can go back to PENDING" and "ACTIVE is terminal" filtered the hand-written `EXPECTED` table instead of calling `canTransition`, so they passed whatever the implementation did. A mutation check exposed it: adding an illegal `FAILED -> PROVISIONING` failed only 1 test. Fix: those tests now call `canTransition`. The same mutation now fails 2 tests, and adding `ACTIVE -> PENDING` fails 5.
 
+6. **First integration tests did not prove the single transaction (Phase 7).** All 22 passed even with the audit insert moved outside the transaction (a mutation check). Nothing in them made a later insert fail, so atomicity was never exercised. Fix: added tests that install a temporary `BEFORE INSERT` trigger on `mailboxes` or `audit_entries` that raises an error, then assert 0 orders, 0 mailboxes and 0 audit rows remain. Moving either insert out of the transaction now fails a test.
+7. **Vitest config imported a TS helper (Phase 7).** Vite warned that the config loads `tests/integration/test-db.ts` as CJS without an extension. Fix: removed the import from the config. Global setup now `provide`s the test DB URL, and a `setupFiles` entry `inject`s it into `process.env.DATABASE_URL` before tests import `src/server/db.ts`.
+
 ## Verification results
+
+### Phase 7 (~11:18 AM PKT): order creation service + integration tests
+
+| Check | Command | Result |
+|---|---|---|
+| All tests | `npm test` | ✅ 2 files, 46 tests (22 unit, 24 integration) |
+| 2 simultaneous identical requests | integration | ✅ same order id; one `created: true`; 2 transactions opened (real race); 1 order, 3 mailboxes, 1 audit |
+| 10 simultaneous identical requests | integration | ✅ 1 order, 3 mailboxes, 1 audit |
+| Reused key, changed domain/provider/count | integration | ✅ `IdempotencyConflictError` with existing id; nothing written |
+| Same key, simultaneous different payloads | integration | ✅ one fulfilled, one conflict, 1 order |
+| Two customers, same key | integration | ✅ two orders, 3 + 2 mailboxes, 2 audits |
+| Smuggled `customerId` in form input | integration | ✅ ignored; order owned by caller |
+| Validation (10 bad inputs), boundaries 1 and 50 | integration | ✅ `ValidationError` with field path, nothing written; 1 and 50 accepted |
+| Admin creating an order | integration | ✅ `ForbiddenError` |
+| Rollback on mailbox or audit insert failure | integration (temporary trigger) | ✅ 0/0/0 rows; key reusable afterwards; no leftover triggers |
+| Flakiness | integration ×5 | ✅ 5/5 runs passed |
+| Mutation A: no P2002 recovery | temporary edit | ✅ caught (3 failed) |
+| Mutation B: ignore payload on replay | temporary edit | ✅ caught (4 failed) |
+| Mutation C: audit outside transaction | temporary edit | ❌ not caught at first → ✅ caught after adding rollback tests |
+| Mutation D: mailboxes outside transaction | temporary edit | ✅ caught (rollback test) |
+| Dev DB untouched | `psql mailbox_orders` | ✅ users 3, orders 0 |
+| Lint / typecheck | `npm run lint`, `npm run typecheck` | ✅ / ✅ |
 
 ### Phase 6 (~11:08 AM PKT): order state machine
 
@@ -84,6 +109,7 @@ _None yet._
 | 3. Prisma schema, first migration, seed | 10:48:53 AM | 10:55:49 AM | ~7 min |
 | 4. Verify: standalone client, clean clone, prod audit | 10:55:49 AM | 11:00:15 AM | ~4 min |
 | 5. Fix server-only + audit, re-verify | 11:00:15 AM | 11:06:40 AM | ~6 min |
-| 6. Order state machine + unit tests | 11:06:40 AM | _in progress_ | _n/a_ |
+| 6. Order state machine + unit tests | 11:06:40 AM | 11:14:16 AM | ~8 min |
+| 7. Order creation service + PostgreSQL integration tests | 11:14:16 AM | _in progress_ | _n/a_ |
 
 **Total:** _in progress_

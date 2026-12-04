@@ -72,3 +72,11 @@ Result: removed `import "server-only"` from `src/server/db.ts` and the unused `s
 Result: pure `src/domain/order/order-state-machine.ts` (type-only import of Prisma `OrderStatus`, no I/O, no auth) with a hand-written 4x4 test matrix in Vitest 5 (22 tests). Bumped `@types/node` to ^24 to satisfy vitest's peer range. Mutation checks found 3 tautological tests, which were fixed. Tests, lint, typecheck pass. Left unstaged.
 
 ---
+
+## Prompt 9: ~11:14:16 AM PKT
+
+> build the order creation service and a postgresql integration test. validate the domain, provider, and mailbox count. take the customer id from the caller seperately from the form input. create the pending order, it's mailboxes, and its first audit entry in one transaction. test two simultaneious identical requests from the same customer: both should return the same order ID, with no duplicate mailboxes or audit entries. reject a reused key if the payload changes, and verify two customers can use the same key independently stop before routes and ui run tests, lint, and typecheck. leave everything unstaged and tell me which files changed and what you verified.
+
+Result: order creation service (`src/server/services/order-service.ts`) with zod input validation, caller-supplied `Actor`, repository layer, and one transaction for order + mailboxes + first audit entry; P2002 race recovery for idempotency. PostgreSQL integration tests on a separate `_test` DB (24 tests). 46/46 tests, lint and typecheck pass. Mutation checks: 4 service bugs injected, all caught after adding rollback tests. Left unstaged.
+
+---

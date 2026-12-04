@@ -11,6 +11,7 @@
  *      └─────────── FAILED        (retry)
  */
 import type { OrderStatus } from "@/generated/prisma/enums";
+import { DomainError } from "@/domain/errors";
 
 export const ORDER_TRANSITIONS: Readonly<Record<OrderStatus, readonly OrderStatus[]>> = {
   PENDING: ["PROVISIONING"],
@@ -19,7 +20,7 @@ export const ORDER_TRANSITIONS: Readonly<Record<OrderStatus, readonly OrderStatu
   FAILED: ["PENDING"],
 };
 
-export class InvalidTransitionError extends Error {
+export class InvalidTransitionError extends DomainError {
   readonly code = "INVALID_TRANSITION";
 
   constructor(
