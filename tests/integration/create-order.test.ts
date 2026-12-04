@@ -212,6 +212,29 @@ describe("createOrder (PostgreSQL)", () => {
     expect(await counts()).toEqual({ orders: 0, mailboxes: 0, audits: 0 });
   });
 
+  describe("mailboxCount type regressions", () => {
+    it.each([
+      ["boolean true", true],
+      ["array [1]", [1]],
+    ])("rejects %s without creating an order, mailboxes or an audit entry", async (_label, value) => {
+      const err = await createOrder(alice, { ...validInput, mailboxCount: value }).catch(
+        (e: unknown) => e,
+      );
+
+      expect(err).toBeInstanceOf(ValidationError);
+      expect((err as ValidationError).issues.map((i) => i.path)).toContain("mailboxCount");
+      expect(await counts()).toEqual({ orders: 0, mailboxes: 0, audits: 0 });
+    });
+
+    it('accepts the form string "1" and creates one mailbox', async () => {
+      const { order, created } = await createOrder(alice, { ...validInput, mailboxCount: "1" });
+
+      expect(created).toBe(true);
+      expect(order.mailboxCount).toBe(1);
+      expect(await counts()).toEqual({ orders: 1, mailboxes: 1, audits: 1 });
+    });
+  });
+
   it("accepts the boundary mailbox counts 1 and 50", async () => {
     const one = await createOrder(alice, { ...validInput, idempotencyKey: "key-min-0001", mailboxCount: 1 });
     const fifty = await createOrder(alice, { ...validInput, idempotencyKey: "key-max-0050", mailboxCount: 50 });

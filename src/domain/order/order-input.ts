@@ -36,12 +36,16 @@ export const createOrderInputSchema = z.object({
     .toLowerCase()
     .pipe(z.enum(["google", "microsoft"], "Provider must be google or microsoft"))
     .transform((p): Provider => PROVIDER_MAP[p]),
-  // Coerce so HTML form strings ("5") work. Non-integers and out-of-range values are rejected.
-  mailboxCount: z.coerce
-    .number("Mailbox count must be a number")
-    .int("Mailbox count must be a whole number")
-    .min(MIN_MAILBOXES, `Mailbox count must be at least ${MIN_MAILBOXES}`)
-    .max(MAX_MAILBOXES, `Mailbox count must be at most ${MAX_MAILBOXES}`),
+  // Accept numbers, and digit-only strings from HTML forms ("5"). Do not use z.coerce: Number(true)
+  // and Number([1]) are both 1, which would let booleans and arrays through.
+  mailboxCount: z.preprocess(
+    (v) => (typeof v === "string" && /^\s*\d+\s*$/.test(v) ? Number(v) : v),
+    z
+      .number("Mailbox count must be a number")
+      .int("Mailbox count must be a whole number")
+      .min(MIN_MAILBOXES, `Mailbox count must be at least ${MIN_MAILBOXES}`)
+      .max(MAX_MAILBOXES, `Mailbox count must be at most ${MAX_MAILBOXES}`),
+  ),
 });
 // Unknown keys (e.g. a smuggled `customerId`) are stripped by z.object's default behaviour.
 

@@ -88,3 +88,11 @@ Result: order creation service (`src/server/services/order-service.ts`) with zod
 Result: provider Strategy (`MailboxProvider`, mocked Google/Microsoft with injectable random/sleep), provisioning service (claim with `FOR UPDATE SKIP LOCKED` + audit in one committed transaction before provider calls, per-mailbox results, guarded finish), admin `retryOrder` that keeps ACTIVE mailboxes, standalone `npm run worker` (`--once`), migration 2 (mailbox attempts/external_id/provisioned_at). 62/62 tests incl. 2 real worker processes; 4 claim/retry mutations caught; lint, typecheck, build pass. Left unstaged.
 
 ---
+
+## Prompt 11: ~11:36:55 AM PKT
+
+> add three regress tests for mailboxcount. the boolean true and the array [1] should be rejected without creating an order, mailboxes, or an audit entry. the form string "1" should create an order with one mailbox. run the tests before changing validation so we can see which cases fail. make the smallest fix, then run the full test suite, link, and typecheck. record the before-and-after results in the workog. leave everything unstaged and tell me which files changed and what you verified.
+
+Result: added 3 mailboxCount regression tests. Before the fix: `true` and `[1]` FAILED (each created an order); `"1"` passed. Fix: replaced `z.coerce.number()` with a preprocess that converts only digit-only strings. After: 3/3 pass; full suite 65/65, lint and typecheck pass. Left unstaged.
+
+---

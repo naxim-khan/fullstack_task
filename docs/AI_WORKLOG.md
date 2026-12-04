@@ -39,7 +39,27 @@ _(to be added)_
 8. **Lost-update bug in the provisioned count (Phase 8).** Claude wrote `provisioned += await recordMailboxSuccess(...)` inside `Promise.all`. JS reads `provisioned` before the `await`, so parallel mailboxes in a batch overwrote each other. The worker reported `provisioned: 1` for 2 successes. The DB rows were correct; only the returned outcome was wrong. Caught by the deterministic failure test. Fix: await into a local, then add.
 9. **Typecheck failed on a test after the code typechecked (Phase 8).** `createMockProviders(env: NodeJS.ProcessEnv)` rejected plain objects in the unit test, because Next's types make `NODE_ENV` required on `ProcessEnv`. Claude had run typecheck before writing the test, so this only showed up in the final check. Fix: the parameter type is now `Readonly<Record<string, string | undefined>>`.
 
+10. **`z.coerce.number()` accepted booleans and arrays (Phase 7, found in Phase 9).** Claude used coercion so form strings like `"5"` would work. But coercion calls `Number(value)`, and `Number(true)` and `Number([1])` are both `1`, so `mailboxCount: true` or `[1]` created a real 1-mailbox order. My earlier validation tests only tried numbers and non-numeric strings, so they missed it. Fix: `z.preprocess` that converts only digit-only strings, followed by a strict `z.number()`.
+
 ## Verification results
+
+### Phase 9 (~11:37 AM PKT): mailboxCount type regressions
+
+Three new integration tests in `tests/integration/create-order.test.ts` > "mailboxCount type regressions":
+
+| Case | Before fix (`z.coerce.number()`) | After fix (digit-string preprocess) |
+|---|---|---|
+| `mailboxCount: true` → reject, write nothing | ❌ failed: `expected { order: {…}, created: true } to be an instance of ValidationError` | ✅ passed |
+| `mailboxCount: [1]` → reject, write nothing | ❌ failed: same, an order was created | ✅ passed |
+| `mailboxCount: "1"` → 1 order, 1 mailbox, 1 audit | ✅ passed | ✅ passed |
+
+Before: `Tests 2 failed | 1 passed`. After: `Tests 3 passed`.
+
+| Check | Result |
+|---|---|
+| Full suite `npm test` | ✅ 4 files, 65 tests (62 previous + 3 new) |
+| `npm run lint` | ✅ exit 0 |
+| `npm run typecheck` | ✅ exit 0 |
 
 ### Phase 8 (~11:30 AM PKT): providers, worker, retry
 
@@ -137,6 +157,7 @@ _None yet._
 | 5. Fix server-only + audit, re-verify | 11:00:15 AM | 11:06:40 AM | ~6 min |
 | 6. Order state machine + unit tests | 11:06:40 AM | 11:14:16 AM | ~8 min |
 | 7. Order creation service + PostgreSQL integration tests | 11:14:16 AM | 11:23:37 AM | ~9 min |
-| 8. Providers, worker, retry + worker tests | 11:23:37 AM | _in progress_ | _n/a_ |
+| 8. Providers, worker, retry + worker tests | 11:23:37 AM | 11:36:55 AM | ~13 min |
+| 9. mailboxCount type regressions | 11:36:55 AM | _in progress_ | _n/a_ |
 
 **Total:** _in progress_
